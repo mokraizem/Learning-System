@@ -1,23 +1,33 @@
 # Architecture
 
-EduSphere LMS is a **modular monolith**: one Laravel application (`backend/`) split into
-business modules under `backend/app/Modules/`, plus a React SPA (`frontend/`).
+EduSphere LMS is a **modular monolith**: one backend application (`backend/`) split into
+business modules under `backend/src/modules/`, plus a React SPA (`frontend/`).
+See [STACK_DECISIONS.md](STACK_DECISIONS.md) for the technology choices.
 
-## Modules (planned)
+## Backend layout
 
-Identity, Institutions, Courses, Enrollments, Learning, Assessments, Assignments,
-Certificates, Billing, Notifications, Analytics, Audit.
+```
+backend/src/
+  config/      environment validation (Zod, fails fast)
+  database/    PostgreSQL pool + Drizzle, schema/ (tables added per module)
+  redis/       shared Redis connection
+  queue/       BullMQ queues (default, notifications, pdf, reports)
+  modules/     health (implemented) + identity, institutions, courses, enrollments,
+               learning, assessments, assignments, certificates, billing,
+               notifications, analytics, audit (planned)
+```
 
-## Multi-tenancy
+## Multi-tenancy (Milestone 2)
 
-Shared database and schema (PostgreSQL). Tenant isolation is enforced by institution
-resolution middleware, membership checks, policies, tenant-aware queries and database
-constraints, and verified by cross-tenant security tests (Milestone 2).
+Shared database and schema (PostgreSQL). Isolation is enforced by institution resolution,
+membership checks, policy guards, tenant-aware queries and database constraints, and verified
+by cross-tenant security tests.
 
-## Authentication
+## Authentication (Milestone 2)
 
-Laravel Sanctum first-party SPA (cookie session + CSRF). No tokens in `localStorage`.
+First-party SPA with httpOnly cookie sessions stored in Redis and CSRF protection.
+No tokens in `localStorage`.
 
-## Status
+## API
 
-See the milestone table in the root README.
+Versioned REST under `/api/v1`. OpenAPI docs at `/api/docs` outside production.
