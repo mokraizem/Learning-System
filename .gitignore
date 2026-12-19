@@ -1,0 +1,26 @@
+# Secrets and environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build output
+node_modules/
+vendor/
+frontend/dist/
+coverage/
+
+# Laravel runtime
+backend/storage/*.key
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/bootstrap/cache/*
+backend/.phpunit.cache/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
