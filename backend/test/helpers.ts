@@ -20,7 +20,7 @@ export async function startApp(): Promise<NestFastifyApplication> {
 
 export async function resetState(app: NestFastifyApplication) {
   const db = app.get<Database>(DB)
-  await db.execute(sql`truncate table lessons, sections, courses, categories, audit_logs, auth_tokens, invitations, institution_user, institutions, users restart identity cascade`)
+  await db.execute(sql`truncate table lesson_progress, enrollments, lessons, sections, courses, categories, audit_logs, auth_tokens, invitations, institution_user, institutions, users restart identity cascade`)
   await app.get<Redis>(REDIS).flushdb()
   app.get(MailerService).outbox.length = 0
 }

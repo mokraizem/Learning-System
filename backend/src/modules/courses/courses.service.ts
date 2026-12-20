@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto'
 import type { z } from 'zod'
 import { AppException, isUniqueViolation, paginate } from '../../common/http.js'
 import { DB, type Database } from '../../database/database.module.js'
-import { categories, courses, institutionUser, lessons, sections, users } from '../../database/schema/index.js'
+import { categories, courses, enrollments, institutionUser, lessons, sections, users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
 import { AuditService } from '../audit/audit.service.js'
 import type {
@@ -195,9 +195,16 @@ export class CoursesService {
         .where(eq(courses.id, id)),
     ])
     const canEdit = this.isAdmin(c.t) || (this.isStaff(c.t) && course.instructorId === c.userId)
+    // Students see the outline of any published course, but lesson content only once enrolled.
+    let locked = false
+    if (!this.isStaff(c.t)) {
+      const [e] = await this.db.select({ status: enrollments.status }).from(enrollments).where(and(eq(enrollments.courseId, id), eq(enrollments.userId, c.userId))).limit(1)
+      locked = !e || e.status === 'dropped'
+    }
+    const view = (l: (typeof lsns)[number]) => (locked ? { ...l, content: '', url: null, locked: true } : { ...l, locked: false })
     return {
       course: { ...course, ...meta, canEdit },
-      sections: secs.map((s) => ({ ...s, lessons: lsns.filter((l) => l.sectionId === s.id) })),
+      sections: secs.map((s) => ({ ...s, lessons: lsns.filter((l) => l.sectionId === s.id).map(view) })),
     }
   }
 

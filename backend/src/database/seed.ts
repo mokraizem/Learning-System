@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { PasswordService } from '../common/security.js'
 import type { Env } from '../config/env.js'
-import { categories, courses, institutions, institutionUser, lessons, sections, users } from './schema/index.js'
+import { categories, courses, enrollments, institutions, institutionUser, lessonProgress, lessons, sections, users } from './schema/index.js'
 
 /**
  * Local/demo credentials. They are for development and demonstrations ONLY and are listed in the README.
@@ -94,6 +94,14 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
               sec.lessons.map((l, li) => ({ institutionId: institution.id, courseId: course!.id, sectionId: section!.id, title: l.title, content: l.content, durationMinutes: l.minutes, position: li + 1 })),
             )
           }
+        }
+        // Sample learning data: the demo student is enrolled in the first course with two lessons done.
+        const [student] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = 'student@student.com'`).limit(1)
+        const [first] = await tx.select({ id: courses.id }).from(courses).where(and(eq(courses.institutionId, institution.id), eq(courses.slug, SAMPLE_COURSES[0]!.slug))).limit(1)
+        if (student && first) {
+          await tx.insert(enrollments).values({ institutionId: institution.id, courseId: first.id, userId: student.id }).onConflictDoNothing()
+          const done = await tx.select({ id: lessons.id }).from(lessons).where(eq(lessons.courseId, first.id)).orderBy(lessons.position).limit(2)
+          for (const l of done) await tx.insert(lessonProgress).values({ institutionId: institution.id, courseId: first.id, lessonId: l.id, userId: student.id }).onConflictDoNothing()
         }
       }
     })

@@ -77,5 +77,8 @@ describe('demo seeder', () => {
     const inst = (await student.get('/auth/me')).json().memberships[0].institutionId
     const list = (await student.get(`/institutions/${inst}/courses`)).json()
     expect(list.data.map((c: { title: string }) => c.title).sort()).toEqual(['Project Management Essentials', 'Web Development Fundamentals'])
+    const mine = (await student.get(`/institutions/${inst}/my/enrollments`)).json().data
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toMatchObject({ title: 'Web Development Fundamentals', percent: 50 })
   })
 })
