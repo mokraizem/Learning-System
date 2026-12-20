@@ -9,7 +9,7 @@ Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
 | # | Milestone | Status |
 |---|-----------|--------|
 | 1 | Foundation | **Done.** Backend and frontend run together and are tested. The Docker Compose file is syntax-checked but has not been run. |
-| 2 | Authentication and multi-tenancy | Not started |
+| 2 | Authentication and multi-tenancy | **Done.** Sessions, CSRF, lockout, email verification, password reset, invitations, tenant isolation, platform admin console, institution admin pages. 45 backend and 8 frontend tests pass. Live sign-in on Vercel not yet tested. |
 | 3-9 | Courses, learning, exams, certificates, billing, analytics, production readiness | Not started |
 
 ## Prerequisites
@@ -58,7 +58,20 @@ npm test && npm run lint && npm run typecheck && npm run build
 
 ## Demo accounts
 
-Added with the Milestone 2 seeders (local/development only). They will be listed here.
+Created by `npm run db:seed` (in `backend/`) or by starting the backend with `SEED_DEMO_DATA=true`. Seeding is idempotent and **refuses to run when `NODE_ENV=production` unless `SEED_DEMO_DATA=true` is set explicitly**. These are demo passwords: never use them anywhere real.
+
+| Role | Email | Password |
+|------|-------|----------|
+| Super admin (platform) | `admin@superadmin.com` | `superadmin12` |
+| Institution admin | `admin@admin.com` | `adminadmin12` |
+| Instructor | `instructor@instructor.com` | `instructorinstructor12` |
+| Student | `student@student.com` | `studentstudent12` |
+
+The institution admin, instructor and student belong to "EduSphere Demo Academy". The super admin is not a member of any institution.
+
+### Backend environment variables
+
+`DATABASE_URL`, `REDIS_URL` (required); `APP_URL` (used in email links); `SMTP_URL` (optional; without it mails are logged, not sent); `MIGRATE_ON_BOOT` (default true); `SEED_DEMO_DATA` (default false); `SESSION_TTL_SECONDS`. See `backend/.env.example`.
 
 ## Documentation
 
