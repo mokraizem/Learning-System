@@ -1,0 +1,336 @@
+import { Inject, Injectable } from '@nestjs/common'
+import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm'
+import { AppException, isUniqueViolation, paginate } from '../../common/http.js'
+import { generateToken, hashToken } from '../../common/security.js'
+import { TenantCache } from '../../common/tenant-cache.js'
+import { ENV } from '../../config/config.module.js'
+import type { Env } from '../../config/env.js'
+import { DB, type Database } from '../../database/database.module.js'
+import { auditLogs, institutions, institutionUser, invitations, users } from '../../database/schema/index.js'
+import { AuditService } from '../audit/audit.service.js'
+import { MailerService } from '../notifications/mailer.service.js'
+
+type Role = (typeof institutionUser.$inferSelect)['role']
+const DAY = 24 * 60 * 60 * 1000
+
+function slugify(name: string): string {
+  const base = name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50)
+  return base || 'institution'
+}
+
+const memberCount = (role: Role) => sql<number>`(
+  select count(*)::int from ${institutionUser} m
+  where m.institution_id = ${sql.raw('"institutions"."id"')} and m.role = ${role} and m.status = 'active')`
+
+@Injectable()
+export class InstitutionsService {
+  constructor(
+    @Inject(DB) private readonly db: Database,
+    @Inject(ENV) private readonly env: Env,
+    private readonly audit: AuditService,
+    private readonly mailer: MailerService,
+    private readonly cache: TenantCache,
+  ) {}
+
+  /* ---------------------------------------------------------------- platform */
+
+  async list(q: { page: number; pageSize: number; search?: string; status?: 'active' | 'suspended' }) {
+    const conds: SQL[] = [isNull(institutions.deletedAt)]
+    if (q.status) conds.push(eq(institutions.status, q.status))
+    if (q.search) conds.push(or(ilike(institutions.name, `%${q.search}%`), ilike(institutions.slug, `%${q.search}%`))!)
+    const where = and(...conds)
+    const [{ total } = { total: 0 }] = await this.db.select({ total: count() }).from(institutions).where(where)
+    const rows = await this.db
+      .select({
+        id: institutions.id,
+        name: institutions.name,
+        slug: institutions.slug,
+        status: institutions.status,
+        createdAt: institutions.createdAt,
+        students: memberCount('student'),
+        instructors: memberCount('instructor'),
+        admins: memberCount('institution_admin'),
+      })
+      .from(institutions)
+      .where(where)
+      .orderBy(desc(institutions.createdAt))
+      .limit(q.pageSize)
+      .offset((q.page - 1) * q.pageSize)
+    return paginate(rows, total, q.page, q.pageSize)
+  }
+
+  async getForPlatform(id: string) {
+    const [row] = await this.db
+      .select({
+        id: institutions.id,
+        name: institutions.name,
+        slug: institutions.slug,
+        status: institutions.status,
+        settings: institutions.settings,
+        createdAt: institutions.createdAt,
+        suspendedAt: institutions.suspendedAt,
+        students: memberCount('student'),
+        instructors: memberCount('instructor'),
+        admins: memberCount('institution_admin'),
+      })
+      .from(institutions)
+      .where(and(eq(institutions.id, id), isNull(institutions.deletedAt)))
+      .limit(1)
+    if (!row) throw new AppException(404, 'NOT_FOUND', 'Institution not found')
+    return row
+  }
+
+  async create(input: { name: string; slug?: string; adminEmail: string }, actorId: string, ip?: string) {
+    const base = input.slug ?? slugify(input.name)
+    let institution: typeof institutions.$inferSelect | undefined
+    for (let attempt = 0; attempt < 3 && !institution; attempt++) {
+      const slug = attempt === 0 ? base : `${base}-${generateToken(3).toLowerCase().replace(/[^a-z0-9]/g, 'x')}`
+      try {
+        ;[institution] = await this.db.insert(institutions).values({ name: input.name, slug }).returning()
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err
+        if (input.slug) throw new AppException(409, 'SLUG_TAKEN', 'That slug is already in use')
+      }
+    }
+    if (!institution) throw new AppException(409, 'SLUG_TAKEN', 'Could not generate a unique slug')
+    await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'institution.created', entityType: 'institution', entityId: institution.id, ip })
+    await this.invite(institution, input.adminEmail, 'institution_admin', actorId, ip)
+    return institution
+  }
+
+  async update(id: string, input: { name?: string; settings?: Record<string, unknown> }, actorId: string, ip?: string) {
+    const [current] = await this.db.select().from(institutions).where(and(eq(institutions.id, id), isNull(institutions.deletedAt))).limit(1)
+    if (!current) throw new AppException(404, 'NOT_FOUND', 'Institution not found')
+    const [updated] = await this.db
+      .update(institutions)
+      .set({
+        name: input.name ?? current.name,
+        settings: input.settings ? { ...current.settings, ...input.settings } : current.settings,
+        updatedAt: new Date(),
+      })
+      .where(eq(institutions.id, id))
+      .returning()
+    await this.audit.log({ actorUserId: actorId, institutionId: id, action: 'institution.updated', entityType: 'institution', entityId: id, metadata: { fields: Object.keys(input) }, ip })
+    return updated!
+  }
+
+  async setStatus(id: string, status: 'active' | 'suspended', actorId: string, ip?: string) {
+    const [row] = await this.db
+      .update(institutions)
+      .set({ status, suspendedAt: status === 'suspended' ? new Date() : null, updatedAt: new Date() })
+      .where(and(eq(institutions.id, id), isNull(institutions.deletedAt)))
+      .returning()
+    if (!row) throw new AppException(404, 'NOT_FOUND', 'Institution not found')
+    await this.cache.forget(id, 'dashboard')
+    await this.audit.log({ actorUserId: actorId, institutionId: id, action: status === 'suspended' ? 'institution.suspended' : 'institution.reactivated', entityType: 'institution', entityId: id, ip })
+    return row
+  }
+
+  /* ----------------------------------------------------------------- tenant */
+
+  async members(institutionId: string, q: { page: number; pageSize: number; search?: string; role?: Role; status?: 'active' | 'suspended' }) {
+    const conds: SQL[] = [eq(institutionUser.institutionId, institutionId), isNull(users.deletedAt)]
+    if (q.role) conds.push(eq(institutionUser.role, q.role))
+    if (q.status) conds.push(eq(institutionUser.status, q.status))
+    if (q.search) conds.push(or(ilike(users.name, `%${q.search}%`), ilike(users.email, `%${q.search}%`))!)
+    const where = and(...conds)
+    const [{ total } = { total: 0 }] = await this.db
+      .select({ total: count() })
+      .from(institutionUser)
+      .innerJoin(users, eq(users.id, institutionUser.userId))
+      .where(where)
+    const rows = await this.db
+      .select({
+        userId: users.id,
+        name: users.name,
+        email: users.email,
+        emailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
+        role: institutionUser.role,
+        status: institutionUser.status,
+        joinedAt: institutionUser.createdAt,
+      })
+      .from(institutionUser)
+      .innerJoin(users, eq(users.id, institutionUser.userId))
+      .where(where)
+      .orderBy(users.name)
+      .limit(q.pageSize)
+      .offset((q.page - 1) * q.pageSize)
+    return paginate(rows, total, q.page, q.pageSize)
+  }
+
+  async updateMember(institutionId: string, userId: string, patch: { role?: Role; status?: 'active' | 'suspended' }, actorId: string, ip?: string) {
+    return this.db.transaction(async (tx) => {
+      // Lock this institution's admin memberships so two concurrent changes can't remove the last admin.
+      const admins = await tx
+        .select({ userId: institutionUser.userId })
+        .from(institutionUser)
+        .where(and(eq(institutionUser.institutionId, institutionId), eq(institutionUser.role, 'institution_admin'), eq(institutionUser.status, 'active')))
+        .for('update')
+      const [target] = await tx
+        .select()
+        .from(institutionUser)
+        .where(and(eq(institutionUser.institutionId, institutionId), eq(institutionUser.userId, userId)))
+        .limit(1)
+      if (!target) throw new AppException(404, 'NOT_FOUND', 'Member not found')
+
+      const newRole = patch.role ?? target.role
+      const newStatus = patch.status ?? target.status
+      const losesAdmin = target.role === 'institution_admin' && target.status === 'active' && (newRole !== 'institution_admin' || newStatus !== 'active')
+      if (losesAdmin && admins.length <= 1) {
+        throw new AppException(409, 'LAST_ADMIN', 'An institution must keep at least one active administrator')
+      }
+      const [updated] = await tx
+        .update(institutionUser)
+        .set({ role: newRole, status: newStatus, updatedAt: new Date() })
+        .where(eq(institutionUser.id, target.id))
+        .returning()
+      await tx.insert(auditLogs).values({
+        actorUserId: actorId,
+        institutionId,
+        action: 'membership.updated',
+        entityType: 'user',
+        entityId: userId,
+        metadata: { from: { role: target.role, status: target.status }, to: { role: newRole, status: newStatus } },
+        ip,
+      })
+      await this.cache.forget(institutionId, 'dashboard')
+      return updated!
+    })
+  }
+
+  async dashboard(institutionId: string, role: Role, userId: string) {
+    if (role === 'institution_admin') {
+      return this.cache.remember(institutionId, 'dashboard', 30, async () => {
+        const [counts] = await this.db
+          .select({
+            students: sql<number>`count(*) filter (where ${institutionUser.role} = 'student' and ${institutionUser.status} = 'active')::int`,
+            instructors: sql<number>`count(*) filter (where ${institutionUser.role} = 'instructor' and ${institutionUser.status} = 'active')::int`,
+            admins: sql<number>`count(*) filter (where ${institutionUser.role} = 'institution_admin' and ${institutionUser.status} = 'active')::int`,
+            suspended: sql<number>`count(*) filter (where ${institutionUser.status} = 'suspended')::int`,
+          })
+          .from(institutionUser)
+          .where(eq(institutionUser.institutionId, institutionId))
+        const [{ pending } = { pending: 0 }] = await this.db
+          .select({ pending: count() })
+          .from(invitations)
+          .where(and(eq(invitations.institutionId, institutionId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt), sql`${invitations.expiresAt} > now()`))
+        const recent = await this.audit.recent(institutionId, 10)
+        return { role, counts: { ...counts, pendingInvitations: pending }, recentActivity: recent }
+      })
+    }
+    const [membership] = await this.db
+      .select({ joinedAt: institutionUser.createdAt })
+      .from(institutionUser)
+      .where(and(eq(institutionUser.institutionId, institutionId), eq(institutionUser.userId, userId)))
+      .limit(1)
+    return { role, joinedAt: membership?.joinedAt ?? null }
+  }
+
+  async getForMember(institutionId: string) {
+    const [row] = await this.db
+      .select({ id: institutions.id, name: institutions.name, slug: institutions.slug, status: institutions.status, settings: institutions.settings })
+      .from(institutions)
+      .where(eq(institutions.id, institutionId))
+      .limit(1)
+    return row!
+  }
+
+  /* ------------------------------------------------------------ invitations */
+
+  async invite(institution: typeof institutions.$inferSelect, emailAddress: string, role: Role, actorId: string, ip?: string) {
+    const [existing] = await this.db
+      .select({ id: institutionUser.id })
+      .from(institutionUser)
+      .innerJoin(users, eq(users.id, institutionUser.userId))
+      .where(and(eq(institutionUser.institutionId, institution.id), sql`lower(${users.email}) = ${emailAddress}`))
+      .limit(1)
+    if (existing) throw new AppException(409, 'ALREADY_MEMBER', 'This person is already a member of the institution')
+
+    const token = generateToken()
+    try {
+      // An expired but still-open invitation for the same email is replaced rather than blocking a new one.
+      await this.db
+        .update(invitations)
+        .set({ revokedAt: new Date() })
+        .where(and(eq(invitations.institutionId, institution.id), sql`lower(${invitations.email}) = ${emailAddress}`, isNull(invitations.acceptedAt), isNull(invitations.revokedAt), sql`${invitations.expiresAt} <= now()`))
+      const [inv] = await this.db
+        .insert(invitations)
+        .values({ institutionId: institution.id, email: emailAddress, role, tokenHash: hashToken(token), invitedBy: actorId, expiresAt: new Date(Date.now() + 7 * DAY) })
+        .returning()
+      await this.mailer.send({
+        to: emailAddress,
+        subject: `You're invited to ${institution.name} on EduSphere`,
+        text: `You have been invited to join ${institution.name} as ${role.replace('_', ' ')}.\n\nAccept the invitation: ${this.env.APP_URL}/accept-invitation?token=${token}\n\nThe invitation expires in 7 days. Sign in or create an account using ${emailAddress}.`,
+      })
+      await this.cache.forget(institution.id, 'dashboard')
+      await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'invitation.created', entityType: 'invitation', entityId: inv!.id, metadata: { role }, ip })
+      return { id: inv!.id, email: inv!.email, role: inv!.role, expiresAt: inv!.expiresAt }
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new AppException(409, 'ALREADY_INVITED', 'An invitation for this email is already pending')
+      throw err
+    }
+  }
+
+  async listInvitations(institutionId: string) {
+    return this.db
+      .select({ id: invitations.id, email: invitations.email, role: invitations.role, expiresAt: invitations.expiresAt, createdAt: invitations.createdAt })
+      .from(invitations)
+      .where(and(eq(invitations.institutionId, institutionId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt), sql`${invitations.expiresAt} > now()`))
+      .orderBy(desc(invitations.createdAt))
+  }
+
+  async revokeInvitation(institutionId: string, id: string, actorId: string, ip?: string) {
+    // Scoped by institution id so an admin can never revoke another institution's invitation by guessing ids.
+    const [row] = await this.db
+      .update(invitations)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(invitations.id, id), eq(invitations.institutionId, institutionId), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
+      .returning({ id: invitations.id })
+    if (!row) throw new AppException(404, 'NOT_FOUND', 'Invitation not found')
+    await this.cache.forget(institutionId, 'dashboard')
+    await this.audit.log({ actorUserId: actorId, institutionId, action: 'invitation.revoked', entityType: 'invitation', entityId: id, ip })
+  }
+
+  async previewInvitation(token: string) {
+    const [row] = await this.db
+      .select({ institutionName: institutions.name, role: invitations.role, email: invitations.email, expiresAt: invitations.expiresAt, acceptedAt: invitations.acceptedAt, revokedAt: invitations.revokedAt })
+      .from(invitations)
+      .innerJoin(institutions, eq(institutions.id, invitations.institutionId))
+      .where(eq(invitations.tokenHash, hashToken(token)))
+      .limit(1)
+    if (!row || row.acceptedAt || row.revokedAt || row.expiresAt < new Date()) {
+      throw new AppException(404, 'INVALID_INVITATION', 'This invitation is invalid or has expired')
+    }
+    return { institutionName: row.institutionName, role: row.role, email: row.email }
+  }
+
+  async acceptInvitation(token: string, user: typeof users.$inferSelect, ip?: string) {
+    return this.db.transaction(async (tx) => {
+      const [inv] = await tx
+        .select()
+        .from(invitations)
+        .where(and(eq(invitations.tokenHash, hashToken(token)), isNull(invitations.acceptedAt), isNull(invitations.revokedAt)))
+        .for('update')
+        .limit(1)
+      if (!inv || inv.expiresAt < new Date()) throw new AppException(404, 'INVALID_INVITATION', 'This invitation is invalid or has expired')
+      if (inv.email.toLowerCase() !== user.email.toLowerCase()) {
+        throw new AppException(403, 'INVITATION_EMAIL_MISMATCH', `This invitation was sent to a different email address`)
+      }
+      const [institution] = await tx.select().from(institutions).where(and(eq(institutions.id, inv.institutionId), isNull(institutions.deletedAt))).limit(1)
+      if (!institution || institution.status !== 'active') throw new AppException(403, 'INSTITUTION_SUSPENDED', 'This institution is suspended')
+
+      await tx.insert(institutionUser).values({ institutionId: inv.institutionId, userId: user.id, role: inv.role }).onConflictDoNothing()
+      await tx.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, inv.id))
+      // Receiving the emailed token proves ownership of the address.
+      await tx.update(users).set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` }).where(eq(users.id, user.id))
+      await tx.insert(auditLogs).values({ actorUserId: user.id, institutionId: inv.institutionId, action: 'invitation.accepted', entityType: 'invitation', entityId: inv.id, metadata: { role: inv.role }, ip })
+      await this.cache.forget(inv.institutionId, 'dashboard')
+      return { institutionId: inv.institutionId, role: inv.role }
+    })
+  }
+}

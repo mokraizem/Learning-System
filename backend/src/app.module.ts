@@ -1,9 +1,27 @@
 import { Module } from '@nestjs/common'
+import { TenantCacheModule } from './common/tenant-cache.js'
 import { ConfigModule } from './config/config.module.js'
 import { DatabaseModule } from './database/database.module.js'
+import { AuditModule } from './modules/audit/audit.service.js'
 import { HealthModule } from './modules/health/health.module.js'
+import { IdentityModule } from './modules/identity/identity.module.js'
+import { InstitutionsModule } from './modules/institutions/institutions.module.js'
+import { NotificationsModule } from './modules/notifications/mailer.service.js'
 import { QueueModule } from './queue/queue.module.js'
 import { RedisModule } from './redis/redis.module.js'
 
-@Module({ imports: [ConfigModule, DatabaseModule, RedisModule, QueueModule, HealthModule] })
+@Module({
+  imports: [
+    ConfigModule,
+    DatabaseModule,
+    RedisModule,
+    QueueModule,
+    TenantCacheModule,
+    AuditModule,
+    NotificationsModule,
+    IdentityModule,
+    InstitutionsModule,
+    HealthModule,
+  ],
+})
 export class AppModule {}
