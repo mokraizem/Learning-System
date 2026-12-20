@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadEnv } from '../src/config/env.js'
 import { DB, type Database } from '../src/database/database.module.js'
 import { assertSeedAllowed, DEMO_ACCOUNTS, seedDemoData } from '../src/database/seed.js'
-import { institutionUser, users } from '../src/database/schema/index.js'
+import { courses, institutionUser, users } from '../src/database/schema/index.js'
 import { Client, resetState, startApp } from './helpers.js'
 
 let app: NestFastifyApplication
@@ -66,5 +66,16 @@ describe('demo seeder', () => {
     expect(() => assertSeedAllowed({ NODE_ENV: 'production', SEED_DEMO_DATA: false })).toThrow(/production/)
     expect(() => assertSeedAllowed({ NODE_ENV: 'production', SEED_DEMO_DATA: true })).not.toThrow()
     expect(() => assertSeedAllowed({ NODE_ENV: 'development', SEED_DEMO_DATA: false })).not.toThrow()
+  })
+
+  it('seeds a sample catalogue once and hides the draft from students', async () => {
+    await seedDemoData(process.env.DATABASE_URL!, env())
+    await seedDemoData(process.env.DATABASE_URL!, env())
+    const db = app.get<Database>(DB)
+    expect(await db.select().from(courses)).toHaveLength(3)
+    const student = await new Client(app).login('student@student.com', 'studentstudent12')
+    const inst = (await student.get('/auth/me')).json().memberships[0].institutionId
+    const list = (await student.get(`/institutions/${inst}/courses`)).json()
+    expect(list.data.map((c: { title: string }) => c.title).sort()).toEqual(['Project Management Essentials', 'Web Development Fundamentals'])
   })
 })

@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { PasswordService } from '../common/security.js'
 import type { Env } from '../config/env.js'
-import { institutions, institutionUser, users } from './schema/index.js'
+import { categories, courses, institutions, institutionUser, lessons, sections, users } from './schema/index.js'
 
 /**
  * Local/demo credentials. They are for development and demonstrations ONLY and are listed in the README.
@@ -60,8 +60,100 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
           if (!member) await tx.insert(institutionUser).values({ institutionId: institution.id, userId: user.id, role: account.role })
         }
       }
+
+      // Sample catalogue, created once per institution and only if it has no courses yet.
+      const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(courses).where(eq(courses.institutionId, institution.id))
+      if (n === 0) {
+        const [admin] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = 'admin@admin.com'`).limit(1)
+        const cats = await tx
+          .insert(categories)
+          .values([
+            { institutionId: institution.id, name: 'Technology', slug: 'technology' },
+            { institutionId: institution.id, name: 'Business', slug: 'business' },
+          ])
+          .returning()
+        for (const c of SAMPLE_COURSES) {
+          const [course] = await tx
+            .insert(courses)
+            .values({
+              institutionId: institution.id,
+              categoryId: cats.find((x) => x.slug === c.category)!.id,
+              instructorId: admin?.id ?? null,
+              title: c.title,
+              slug: c.slug,
+              summary: c.summary,
+              description: c.description,
+              level: c.level,
+              status: c.status,
+              publishedAt: c.status === 'published' ? new Date() : null,
+            })
+            .returning()
+          for (const [si, sec] of c.sections.entries()) {
+            const [section] = await tx.insert(sections).values({ institutionId: institution.id, courseId: course!.id, title: sec.title, position: si + 1 }).returning()
+            await tx.insert(lessons).values(
+              sec.lessons.map((l, li) => ({ institutionId: institution.id, courseId: course!.id, sectionId: section!.id, title: l.title, content: l.content, durationMinutes: l.minutes, position: li + 1 })),
+            )
+          }
+        }
+      }
     })
   } finally {
     await pool.end()
   }
 }
+
+const SAMPLE_COURSES = [
+  {
+    title: 'Web Development Fundamentals',
+    slug: 'web-development-fundamentals',
+    category: 'technology',
+    level: 'beginner' as const,
+    status: 'published' as const,
+    summary: 'Learn how the web works and build your first pages.',
+    description: 'A friendly introduction to HTML, CSS and JavaScript. By the end you will have built and published a small website.',
+    sections: [
+      {
+        title: 'How the web works',
+        lessons: [
+          { title: 'Browsers, servers and URLs', minutes: 10, content: 'When you type a URL, your browser asks a server for a page. The server answers with HTML, which the browser renders.' },
+          { title: 'Your first HTML page', minutes: 15, content: 'HTML describes the structure of a page using elements such as headings, paragraphs and links.' },
+        ],
+      },
+      {
+        title: 'Styling with CSS',
+        lessons: [
+          { title: 'Selectors and properties', minutes: 12, content: 'CSS rules select elements and set properties such as colour, spacing and layout.' },
+          { title: 'Layout with flexbox', minutes: 18, content: 'Flexbox arranges items in a row or column and distributes the space between them.' },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Project Management Essentials',
+    slug: 'project-management-essentials',
+    category: 'business',
+    level: 'intermediate' as const,
+    status: 'published' as const,
+    summary: 'Plan, run and close projects with confidence.',
+    description: 'Scope, schedule, risk and communication: the core skills every project manager uses.',
+    sections: [
+      {
+        title: 'Planning',
+        lessons: [
+          { title: 'Defining scope', minutes: 14, content: 'A clear scope states what is in, what is out, and how success will be measured.' },
+          { title: 'Estimating and scheduling', minutes: 16, content: 'Break work into tasks, estimate each, and sequence them using dependencies.' },
+        ],
+      },
+    ],
+  },
+  {
+    title: 'Data Literacy (draft)',
+    slug: 'data-literacy',
+    category: 'technology',
+    level: 'beginner' as const,
+    status: 'draft' as const,
+    summary: 'A work in progress, visible to staff only.',
+    description: 'This draft shows how unpublished courses are hidden from students.',
+    sections: [{ title: 'Getting started', lessons: [{ title: 'What is data?', minutes: 8, content: 'Draft content.' }] }],
+  },
+]
