@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useInstitution } from '../../components/AppLayout'
@@ -57,11 +58,13 @@ export function InstitutionDashboardPage() {
       <PageHeader title={inst.name} description={`Your ${roleLabel[d.role].toLowerCase()} workspace${d.joinedAt ? ` · member since ${formatDate(d.joinedAt)}` : ''}.`} />
       <Card>
         <EmptyState
-          title={d.role === 'instructor' ? 'No courses to manage yet' : 'No courses yet'}
-          description={
-            d.role === 'instructor'
-              ? 'Courses you are assigned to will appear here once your institution creates them.'
-              : 'Courses you enrol in will appear here once your institution publishes them.'
+          title={d.role === 'instructor' ? 'Manage your courses' : 'Continue learning'}
+          description={d.role === 'instructor' ? 'Create courses, add lessons and see who is enrolled.' : 'See what you are enrolled in, or browse the catalogue to find something new.'}
+          action={
+            <span className="flex justify-center gap-4 text-sm font-medium text-primary-600">
+              <Link to={`/i/${inst.institutionId}/courses`} className="hover:underline">Browse courses</Link>
+              {d.role === 'student' && <Link to={`/i/${inst.institutionId}/learning`} className="hover:underline">My learning</Link>}
+            </span>
           }
         />
       </Card>

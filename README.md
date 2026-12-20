@@ -11,7 +11,8 @@ Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
 | 1 | Foundation | **Done.** Backend and frontend run together and are tested. The Docker Compose file is syntax-checked but has not been run. |
 | 2 | Authentication and multi-tenancy | **Done.** Sessions, CSRF, lockout, email verification, password reset, invitations, tenant isolation, platform admin console, institution admin pages. 45 backend and 8 frontend tests pass. Live sign-in on Vercel not yet tested. |
 | 3 | Courses | **Done.** Categories, courses, sections, lessons (text, video link, web link), publish/unpublish/archive, reordering, role-based editing, sample catalogue in the seed. File uploads are deferred. 54 backend tests pass. |
-| 4-9 | Enrollment and learning, exams and assignments, certificates, billing, analytics, production readiness | Not started |
+| 4 | Enrollment and learning | **Done.** Self-enrolment, instructor/admin enrolment, lesson progress, automatic completion, lesson content locked until enrolled, rosters, My learning page. 61 backend tests pass. |
+| 5-9 | Exams and assignments, certificates, billing, analytics, production readiness | Not started |
 
 ## Prerequisites
 

@@ -114,6 +114,7 @@ export function AppLayout() {
       : [
           { to: base, label: 'Dashboard', end: true },
           { to: `${base}/courses`, label: 'Courses' },
+          ...(current.role === 'student' ? [{ to: `${base}/learning`, label: 'My learning' }] : []),
         ]
 
   async function signOut() {

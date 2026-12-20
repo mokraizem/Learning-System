@@ -23,11 +23,77 @@ interface CourseRow {
   lessonCount: number
 }
 interface Category { id: string; name: string; slug: string; courseCount: number }
-interface Lesson { id: string; title: string; type: 'text' | 'video' | 'link'; content: string; url: string | null; durationMinutes: number | null; sectionId: string }
+interface Lesson { locked?: boolean; id: string; title: string; type: 'text' | 'video' | 'link'; content: string; url: string | null; durationMinutes: number | null; sectionId: string }
 interface Section { id: string; title: string; lessons: Lesson[] }
 interface CourseDetail {
   course: { id: string; title: string; summary: string; description: string; level: Level; status: CourseStatus; categoryId: string | null; categoryName: string | null; instructorName: string | null; canEdit: boolean }
   sections: Section[]
+}
+
+interface Progress { enrolled: boolean; status: 'active' | 'completed' | 'dropped' | null; completedLessonIds: string[]; totalLessons: number; percent: number }
+interface RosterRow { userId: string; name: string; email: string; status: string; percent: number }
+
+function ProgressBar({ value }: { value: number }) {
+  return (
+    <div role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="Course progress" className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+      <div className="h-full rounded-full bg-primary-600 transition-all" style={{ width: `${value}%` }} />
+    </div>
+  )
+}
+
+function Roster({ institutionId, courseId }: { institutionId: string; courseId: string }) {
+  const q = useQuery({
+    queryKey: ['inst', institutionId, 'course', courseId, 'roster'],
+    queryFn: async () => (await api.get<Paged<RosterRow>>(`/institutions/${institutionId}/courses/${courseId}/enrollments`)).data,
+  })
+  return (
+    <Card className="mt-6">
+      <h2 className="border-b border-slate-100 px-5 py-4 text-sm font-semibold text-slate-900">Enrolled students</h2>
+      {q.isPending ? <Loading /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : q.data.data.length === 0 ? (
+        <EmptyState title="No students enrolled yet" />
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {q.data.data.map((r) => (
+            <li key={r.userId} className="flex items-center gap-4 px-5 py-3">
+              <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-slate-900">{r.name}</p><p className="truncate text-xs text-slate-500">{r.email}</p></div>
+              <div className="w-32"><ProgressBar value={r.percent} /></div>
+              <span className="w-10 text-right text-xs text-slate-600">{r.percent}%</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+export function MyLearningPage() {
+  const inst = useInstitution()
+  const q = useQuery({
+    queryKey: ['inst', inst.institutionId, 'my-enrollments'],
+    queryFn: async () => (await api.get<{ data: { courseId: string; title: string; summary: string; percent: number; status: string; totalLessons: number }[] }>(`/institutions/${inst.institutionId}/my/enrollments`)).data.data,
+  })
+  return (
+    <>
+      <PageHeader title="My learning" description="Pick up where you left off." />
+      {q.isPending ? <Loading /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : q.data.length === 0 ? (
+        <Card><EmptyState title="You haven’t enrolled in any course yet" action={<Link to={`/i/${inst.institutionId}/courses`} className="text-sm font-medium text-primary-600 hover:underline">Browse courses</Link>} /></Card>
+      ) : (
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {q.data.map((c) => (
+            <li key={c.courseId}>
+              <Link to={`/i/${inst.institutionId}/courses/${c.courseId}`} className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
+                <Card className="p-5 transition hover:border-primary-300 hover:shadow-md">
+                  <div className="flex items-center gap-2"><h2 className="text-base font-semibold text-slate-900">{c.title}</h2>{c.status === 'completed' && <Badge tone="green">Completed</Badge>}</div>
+                  <p className="mt-1 line-clamp-2 text-sm text-slate-600">{c.summary}</p>
+                  <div className="mt-4"><ProgressBar value={c.percent} /><p className="mt-1 text-xs text-slate-500">{c.percent}% complete · {c.totalLessons} lessons</p></div>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
 }
 
 const statusTone = { draft: 'amber', published: 'green', archived: 'gray' } as const
@@ -272,7 +338,13 @@ export function CourseDetailPage() {
   const [deleting, setDeleting] = useState<{ kind: 'section' | 'lesson' | 'course'; id: string; name: string } | null>(null)
 
   const q = useQuery({ queryKey: key, queryFn: async () => (await api.get<CourseDetail>(`${base}/courses/${courseId}`)).data })
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ['inst', inst.institutionId, 'courses'] })])
+  const student = inst.role === 'student'
+  const progress = useQuery({
+    queryKey: [...key, 'progress'],
+    enabled: student,
+    queryFn: async () => (await api.get<Progress>(`${base}/courses/${courseId}/progress`)).data,
+  })
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: key }), qc.invalidateQueries({ queryKey: ['inst', inst.institutionId, 'courses'] }), qc.invalidateQueries({ queryKey: ['inst', inst.institutionId, 'my-enrollments'] })])
   const run = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => fn(),
     onSuccess: async () => { await refresh() },
@@ -285,6 +357,8 @@ export function CourseDetailPage() {
   const edit = course.canEdit
   const all = sections.flatMap((s) => s.lessons)
   const active = all.find((l) => l.id === activeId) ?? all[0]
+  const prog = progress.data
+  const isDone = (id: string) => !!prog?.completedLessonIds.includes(id)
 
   const move = (list: { id: string }[], i: number, dir: -1 | 1, url: string) => {
     const ids = list.map((x) => x.id)
@@ -318,7 +392,10 @@ export function CourseDetailPage() {
       <PageHeader
         title={course.title}
         description={course.summary || undefined}
-        actions={edit && (
+        actions={student ? (
+          prog?.enrolled ? <Button variant="secondary" onClick={() => run.mutate(() => api.delete(`${base}/courses/${courseId}/enroll`))}>Leave course</Button>
+            : <Button disabled={!prog} onClick={() => run.mutate(() => api.post(`${base}/courses/${courseId}/enroll`))}>Enrol in this course</Button>
+        ) : edit && (
           <div className="flex flex-wrap gap-2">
             {course.status !== 'published' && <Button onClick={() => run.mutate(() => api.post(`${base}/courses/${courseId}/status`, { status: 'published' }))}>Publish</Button>}
             {course.status === 'published' && <Button variant="secondary" onClick={() => run.mutate(() => api.post(`${base}/courses/${courseId}/status`, { status: 'draft' }))}>Unpublish</Button>}
@@ -334,6 +411,9 @@ export function CourseDetailPage() {
         {course.categoryName && <Badge>{course.categoryName}</Badge>}
         {course.instructorName && <span className="text-sm text-slate-500">Taught by {course.instructorName}</span>}
       </div>
+      {student && prog?.enrolled && (
+        <div className="mb-6 max-w-md"><ProgressBar value={prog.percent} /><p className="mt-1 text-xs text-slate-500">{prog.percent}% complete{prog.status === 'completed' ? ' · Course completed 🎉' : ''}</p></div>
+      )}
       {course.description && <p className="mb-6 max-w-3xl whitespace-pre-line text-sm text-slate-700">{course.description}</p>}
 
       <div className="grid gap-6 lg:grid-cols-[20rem_1fr]">
@@ -361,7 +441,7 @@ export function CourseDetailPage() {
                     {s.lessons.map((l, li) => (
                       <li key={l.id} className="flex items-center gap-1">
                         <button type="button" onClick={() => setActiveId(l.id)} aria-current={active?.id === l.id} className={`min-w-0 flex-1 truncate rounded-md px-2 py-1.5 text-left text-sm ${active?.id === l.id ? 'bg-primary-50 font-medium text-primary-700' : 'text-slate-700 hover:bg-slate-50'}`}>
-                          {l.title}
+                          {isDone(l.id) && <span aria-label="Completed" className="mr-1 text-emerald-600">✓</span>}{l.locked && <span aria-label="Locked" className="mr-1 text-slate-400">🔒</span>}{l.title}
                         </button>
                         {edit && (
                           <span className="flex shrink-0 gap-1 text-xs">
@@ -386,12 +466,22 @@ export function CourseDetailPage() {
             <article>
               <h2 className="text-xl font-semibold text-navy-900">{active.title}</h2>
               {active.durationMinutes ? <p className="mt-1 text-xs text-slate-500">{active.durationMinutes} min</p> : null}
+              {active.locked && <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">Enrol in this course to read this lesson.</p>}
               {active.url && <p className="mt-4"><a href={active.url} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-600 hover:underline">{active.type === 'video' ? 'Watch the video' : 'Open the link'} ↗</a></p>}
               {active.content && <div className="mt-4 whitespace-pre-line text-sm leading-relaxed text-slate-700">{active.content}</div>}
+              {student && prog?.enrolled && !active.locked && (
+                <div className="mt-6">
+                  <Button variant={isDone(active.id) ? 'secondary' : 'primary'} loading={run.isPending} onClick={() => run.mutate(() => (isDone(active.id) ? api.delete(`${base}/lessons/${active.id}/complete`) : api.post(`${base}/lessons/${active.id}/complete`)))}>
+                    {isDone(active.id) ? 'Mark as not done' : 'Mark as complete'}
+                  </Button>
+                </div>
+              )}
             </article>
           ) : <EmptyState title="Nothing to read yet" description="Lessons will appear here once they are added." />}
         </Card>
       </div>
+
+      {edit && course.status === 'published' && <Roster institutionId={inst.institutionId} courseId={courseId} />}
 
       <TitleModal key={prompt ? `${prompt.kind}-${prompt.lesson?.id ?? prompt.section?.id ?? 'new'}-${prompt.sectionId ?? ''}` : 'none'} prompt={prompt} onClose={() => setPrompt(null)} onSubmit={savePrompt} busy={false} error={promptError} />
       <ConfirmDialog
