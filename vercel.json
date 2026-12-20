@@ -18,13 +18,6 @@
       }
     },
     {
-      "source": "/((?!assets/|favicon\\.svg|icons\\.svg|index\\.html).*)",
-      "destination": {
-        "service": "frontend",
-        "path": "/index.html"
-      }
-    },
-    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"
