@@ -107,10 +107,14 @@ export function AppLayout() {
     : current.role === 'institution_admin'
       ? [
           { to: base, label: 'Dashboard', end: true },
+          { to: `${base}/courses`, label: 'Courses' },
           { to: `${base}/members`, label: 'Members' },
           { to: `${base}/settings`, label: 'Settings' },
         ]
-      : [{ to: base, label: 'Dashboard', end: true }]
+      : [
+          { to: base, label: 'Dashboard', end: true },
+          { to: `${base}/courses`, label: 'Courses' },
+        ]
 
   async function signOut() {
     await logout()
