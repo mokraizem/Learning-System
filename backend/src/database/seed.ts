@@ -13,7 +13,6 @@ export const DEMO_INSTITUTION = { name: 'EduSphere Demo Academy', slug: 'edusphe
 export const DEMO_ACCOUNTS = [
   { email: 'admin@superadmin.com', name: 'Super Admin', password: 'superadmin12', superAdmin: true, role: null },
   { email: 'admin@admin.com', name: 'Demo Institution Admin', password: 'adminadmin12', superAdmin: false, role: 'institution_admin' },
-  { email: 'instructor@instructor.com', name: 'Demo Instructor', password: 'instructorinstructor12', superAdmin: false, role: 'instructor' },
   { email: 'student@student.com', name: 'Demo Student', password: 'studentstudent12', superAdmin: false, role: 'student' },
 ] as const
 

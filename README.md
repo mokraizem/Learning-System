@@ -64,7 +64,6 @@ Created by `npm run db:seed` (in `backend/`) or by starting the backend with `SE
 |------|-------|----------|
 | Super admin (platform) | `admin@superadmin.com` | `superadmin12` |
 | Institution admin | `admin@admin.com` | `adminadmin12` |
-| Instructor | `instructor@instructor.com` | `instructorinstructor12` |
 | Student | `student@student.com` | `studentstudent12` |
 
 The institution admin, instructor and student belong to "EduSphere Demo Academy". The super admin is not a member of any institution.

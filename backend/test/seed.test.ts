@@ -52,7 +52,6 @@ describe('demo seeder', () => {
       'admin@superadmin.com': null,
       'admin@admin.com': 'institution_admin',
       'student@student.com': 'student',
-      'instructor@instructor.com': 'instructor',
     }
     for (const a of DEMO_ACCOUNTS) {
       const res = await new Client(app).post('/auth/login', { email: a.email, password: a.password })
