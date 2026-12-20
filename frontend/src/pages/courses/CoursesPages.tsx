@@ -312,7 +312,7 @@ function TitleModal({ prompt, onClose, onSubmit, busy, error }: { prompt: Prompt
               </Select>
             )}</Field>
             {type !== 'text' && <Field label="URL">{(p) => <Input {...p} type="url" value={url} onChange={(e) => setUrl(e.target.value)} />}</Field>}
-            <Field label="Content">{(p) => <textarea {...p} rows={6} className="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30" value={content} onChange={(e) => setContent(e.target.value)} />}</Field>
+            <Field label="Content">{(p) => <textarea {...p} rows={6} className="block w-full rounded-xl border-0 ring-1 ring-black/10 px-3.5 py-2.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30" value={content} onChange={(e) => setContent(e.target.value)} />}</Field>
           </>
         )}
         <div className="flex justify-end gap-2">

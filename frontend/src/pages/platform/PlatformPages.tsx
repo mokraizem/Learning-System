@@ -256,7 +256,7 @@ export function PlatformInstitutionsPage() {
         ) : (
           <>
             <Table>
-              <thead className="bg-slate-50">
+              <thead className="bg-black/[0.02]">
                 <tr>
                   <Th>Institution</Th><Th>Status</Th><Th>Students</Th><Th>Instructors</Th><Th>Admins</Th><Th>Created</Th><Th><span className="sr-only">Actions</span></Th>
                 </tr>
@@ -372,7 +372,7 @@ export function PlatformUsersPage() {
         ) : (
           <>
             <Table>
-              <thead className="bg-slate-50">
+              <thead className="bg-black/[0.02]">
                 <tr><Th>User</Th><Th>Status</Th><Th>Institutions</Th><Th>Last sign-in</Th><Th>Joined</Th><Th><span className="sr-only">Actions</span></Th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -447,7 +447,7 @@ export function PlatformAuditPage() {
         ) : (
           <>
             <Table>
-              <thead className="bg-slate-50"><tr><Th>When</Th><Th>Action</Th><Th>Actor</Th><Th>IP</Th></tr></thead>
+              <thead className="bg-black/[0.02]"><tr><Th>When</Th><Th>Action</Th><Th>Actor</Th><Th>IP</Th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {q.data.data.map((a) => (
                   <tr key={a.id}>

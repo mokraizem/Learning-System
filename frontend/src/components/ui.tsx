@@ -20,10 +20,10 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 focus-visible:outline-primary-600',
-  secondary: 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 focus-visible:outline-primary-600',
+  primary: 'bg-primary-600 text-white hover:bg-primary-700 active:scale-[0.98] focus-visible:outline-primary-600',
+  secondary: 'bg-black/5 text-slate-900 hover:bg-black/10 active:scale-[0.98] focus-visible:outline-primary-600',
   danger: 'bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-600',
-  ghost: 'text-slate-600 hover:bg-slate-100 focus-visible:outline-primary-600',
+  ghost: 'text-primary-600 hover:bg-primary-50 focus-visible:outline-primary-600',
 }
 
 export function Button({
@@ -41,7 +41,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
         variants[variant],
         className,
       )}
@@ -64,7 +64,7 @@ export function Spinner({ className = 'size-5' }: { className?: string }) {
 /* ------------------------------------------------------------------- forms */
 
 const inputCls =
-  'block w-full rounded-lg border-0 bg-white px-3 py-2 text-sm text-slate-900 shadow-sm ring-1 ring-inset ring-slate-300 placeholder:text-slate-400 focus:ring-2 focus:ring-inset focus:ring-primary-600 disabled:bg-slate-50 aria-[invalid=true]:ring-red-500'
+  'block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-inset ring-black/10 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-600 disabled:bg-slate-50 aria-[invalid=true]:ring-red-500'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} {...rest} className={cx(inputCls, className)} />
@@ -118,14 +118,14 @@ export function FormError({ message }: { message?: string | null }) {
 /* ---------------------------------------------------------------- surfaces */
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('rounded-xl border border-slate-200 bg-white shadow-sm', className)}>{children}</div>
+  return <div className={cx('rounded-2xl bg-white shadow-card ring-1 ring-black/5', className)}>{children}</div>
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-navy-900">{title}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight text-navy-900">{title}</h1>
         {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -192,12 +192,12 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 export function Table({ children }: { children: ReactNode }) {
   return (
     <div className="overflow-x-auto">
-      <table className="min-w-full divide-y divide-slate-200 text-sm">{children}</table>
+      <table className="min-w-full divide-y divide-black/5 text-sm">{children}</table>
     </div>
   )
 }
 export const Th = ({ children, className }: { children?: ReactNode; className?: string }) => (
-  <th scope="col" className={cx('whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500', className)}>
+  <th scope="col" className={cx('whitespace-nowrap px-4 py-3 text-left text-xs font-medium text-slate-500', className)}>
     {children}
   </th>
 )
@@ -252,7 +252,7 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="modal-title"
-      className="m-auto w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50"
+      className="m-auto w-full max-w-md rounded-3xl p-0 shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-sm"
     >
       {open && (
         <div className="p-6">

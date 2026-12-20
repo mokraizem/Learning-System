@@ -228,7 +228,7 @@ export function InstitutionMembersPage() {
         ) : (
           <>
             <Table>
-              <thead className="bg-slate-50">
+              <thead className="bg-black/[0.02]">
                 <tr><Th>Member</Th><Th>Role</Th><Th>Status</Th><Th>Joined</Th><Th><span className="sr-only">Actions</span></Th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -275,7 +275,7 @@ export function InstitutionMembersPage() {
           <EmptyState title="No pending invitations" />
         ) : (
           <Table>
-            <thead className="bg-slate-50"><tr><Th>Email</Th><Th>Role</Th><Th>Expires</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
+            <thead className="bg-black/[0.02]"><tr><Th>Email</Th><Th>Role</Th><Th>Expires</Th><Th><span className="sr-only">Actions</span></Th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {invitations.data.map((i) => (
                 <tr key={i.id}>

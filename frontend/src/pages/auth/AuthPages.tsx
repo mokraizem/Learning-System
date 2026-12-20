@@ -10,14 +10,14 @@ import { safeRedirect, useAuth } from '../../lib/auth'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
         <div className="mb-8 text-center">
-          <p className="text-2xl font-semibold tracking-tight text-navy-900">EduSphere</p>
-          <h1 className="mt-6 text-xl font-semibold text-slate-900">{title}</h1>
+          <p className="text-lg font-semibold tracking-tight text-slate-500">EduSphere</p>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-navy-900">{title}</h1>
           {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
         </div>
-        <Card className="p-6">{children}</Card>
+        <Card className="p-8">{children}</Card>
       </div>
     </main>
   )

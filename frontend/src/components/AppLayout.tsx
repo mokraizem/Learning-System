@@ -55,14 +55,14 @@ interface NavItem {
 }
 
 const linkCls = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center rounded-lg px-3 py-2 text-sm font-medium transition ${
-    isActive ? 'bg-white/10 text-white' : 'text-slate-300 hover:bg-white/5 hover:text-white'
+  `flex items-center rounded-xl px-3 py-2 text-sm font-medium transition ${
+    isActive ? 'bg-primary-600 text-white shadow-sm' : 'text-slate-700 hover:bg-black/5'
   }`
 
 function NavSection({ title, items, onNavigate }: { title: string; items: NavItem[]; onNavigate: () => void }) {
   return (
     <div className="mb-6">
-      <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wider text-slate-400">{title}</p>
+      <p className="mb-2 px-3 text-xs font-semibold tracking-wide text-slate-500">{title}</p>
       <ul className="space-y-1">
         {items.map((i) => (
           <li key={i.to}>
@@ -124,7 +124,7 @@ export function AppLayout() {
 
   const sidebar = (
     <nav aria-label="Main" className="flex h-full flex-col overflow-y-auto px-4 py-6">
-      <Link to="/" onClick={close} className="mb-8 px-3 text-lg font-semibold tracking-tight text-white">
+      <Link to="/" onClick={close} className="mb-8 px-3 text-xl font-semibold tracking-tight text-navy-900">
         EduSphere
       </Link>
       {me.user.isSuperAdmin && <NavSection title="Platform" items={platformNav} onNavigate={close} />}
@@ -135,16 +135,16 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="hidden w-64 shrink-0 bg-navy-900 md:block">{sidebar}</aside>
+      <aside className="hidden w-64 shrink-0 border-r border-black/5 bg-white/70 backdrop-blur-xl md:block">{sidebar}</aside>
       {menuOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-slate-900/60" onClick={close} aria-hidden="true" />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-navy-900">{sidebar}</aside>
+          <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={close} aria-hidden="true" />
+          <aside className="absolute inset-y-0 left-0 w-64 bg-white/90 shadow-xl backdrop-blur-xl">{sidebar}</aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-black/5 bg-white/70 px-4 py-3 backdrop-blur-xl sm:px-6">
           <button
             type="button"
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
