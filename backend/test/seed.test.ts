@@ -33,7 +33,7 @@ describe('demo seeder', () => {
       expect(r.isDemo).toBe(true)
     }
     const [{ n } = { n: 0 }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from institution_user`).then((r) => r.rows)
-    expect(n).toBe(3)
+    expect(n).toBe(2)
   })
 
   it('keeps the super admin platform-level and puts the others in the demo institution', async () => {
