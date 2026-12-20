@@ -3,6 +3,7 @@ import { TenantCacheModule } from './common/tenant-cache.js'
 import { ConfigModule } from './config/config.module.js'
 import { DatabaseModule } from './database/database.module.js'
 import { AuditModule } from './modules/audit/audit.service.js'
+import { CoursesModule } from './modules/courses/courses.module.js'
 import { HealthModule } from './modules/health/health.module.js'
 import { IdentityModule } from './modules/identity/identity.module.js'
 import { InstitutionsModule } from './modules/institutions/institutions.module.js'
@@ -21,6 +22,7 @@ import { RedisModule } from './redis/redis.module.js'
     NotificationsModule,
     IdentityModule,
     InstitutionsModule,
+    CoursesModule,
     HealthModule,
   ],
 })
