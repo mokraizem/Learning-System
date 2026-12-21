@@ -12,6 +12,8 @@ import { PayPalService } from './paypal.service.js'
 type Plan = typeof plans.$inferSelect
 type Ctx = { institutionId: string; userId: string; ip?: string }
 const DAY = 86_400_000
+export const DEFAULT_PALPAY = '0593661876'
+export interface ManualMethod { code: 'palpay' | 'bank'; label: string; instructions: string; fields: { name: string; label: string; hint?: string }[] }
 const notFound = (w: string) => new AppException(404, 'NOT_FOUND', `${w} not found`)
 const planView = (p: Plan) => ({ code: p.code, name: p.name, description: p.description, priceCents: p.priceCents, currency: p.currency, maxStudents: p.maxStudents, maxCourses: p.maxCourses })
 const money = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur.toUpperCase()}`
@@ -31,19 +33,44 @@ export class BillingService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  /** Instructions (bank / wallet details) the super admin wrote for paying by transfer. Empty = manual payment off. */
-  async paymentInstructions(): Promise<string> {
-    const [row] = await this.db.select().from(platformSettings).where(eq(platformSettings.key, 'payment_instructions')).limit(1)
-    return row?.value.trim() ?? ''
+  /** Where manual payments go. PalPay defaults to the platform's own number and can be changed by the super admin. */
+  async paymentSettings() {
+    const rows = await this.db.select().from(platformSettings)
+    const get = (k: string) => rows.find((r) => r.key === k)?.value
+    return { palpayNumber: (get('palpay_number') ?? DEFAULT_PALPAY).trim(), bankDetails: (get('bank_details') ?? '').trim() }
   }
 
-  async setPaymentInstructions(actorId: string, value: string, ip?: string) {
-    await this.db
-      .insert(platformSettings)
-      .values({ key: 'payment_instructions', value: value.trim() })
-      .onConflictDoUpdate({ target: platformSettings.key, set: { value: value.trim(), updatedAt: new Date() } })
-    await this.audit.log({ actorUserId: actorId, action: 'platform.payment_instructions_updated', ip })
-    return { paymentInstructions: value.trim() }
+  async setPaymentSettings(actorId: string, input: { palpayNumber: string; bankDetails: string }, ip?: string) {
+    const save = (key: string, value: string) =>
+      this.db.insert(platformSettings).values({ key, value: value.trim() }).onConflictDoUpdate({ target: platformSettings.key, set: { value: value.trim(), updatedAt: new Date() } })
+    await save('palpay_number', input.palpayNumber)
+    await save('bank_details', input.bankDetails)
+    await this.audit.log({ actorUserId: actorId, action: 'platform.payment_settings_updated', ip })
+    return this.paymentSettings()
+  }
+
+  /** The ways a customer can pay by transfer, with the details we need from them for each. Empty = manual payment off. */
+  async manualMethods(): Promise<ManualMethod[]> {
+    const { palpayNumber, bankDetails } = await this.paymentSettings()
+    const out: ManualMethod[] = []
+    if (palpayNumber)
+      out.push({
+        code: 'palpay', label: 'PalPay', instructions: `Send the amount to PalPay number ${palpayNumber}.`,
+        fields: [
+          { name: 'senderPhone', label: 'Your PalPay number', hint: 'The number you paid from.' },
+          { name: 'transactionId', label: 'PalPay transaction number', hint: 'Shown on the receipt or in your PalPay history.' },
+        ],
+      })
+    if (bankDetails)
+      out.push({
+        code: 'bank', label: 'Bank transfer', instructions: bankDetails,
+        fields: [
+          { name: 'senderName', label: 'Name on the account you paid from' },
+          { name: 'bankName', label: 'Your bank' },
+          { name: 'transactionId', label: 'Transfer reference number' },
+        ],
+      })
+    return out
   }
 
   private async freePlan() {
@@ -90,14 +117,14 @@ export class BillingService {
   }
 
   async overview(institutionId: string) {
-    const [{ plan, sub }, usage, all, inv, instructions] = await Promise.all([
+    const [{ plan, sub }, usage, all, inv, methods] = await Promise.all([
       this.planFor(institutionId),
       this.usage(institutionId),
       this.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.position)),
       this.db.select().from(invoices).where(eq(invoices.institutionId, institutionId)).orderBy(desc(invoices.issuedAt)).limit(50),
-      this.paymentInstructions(),
+      this.manualMethods(),
     ])
-    return { plan: planView(plan), currentPeriodEnd: sub?.currentPeriodEnd ?? null, usage, plans: all.map(planView), invoices: inv, payments: { paypal: this.paypal.enabled, mode: this.paypal.mode, manual: instructions ? { instructions } : null } }
+    return { plan: planView(plan), currentPeriodEnd: sub?.currentPeriodEnd ?? null, usage, plans: all.map(planView), invoices: inv, payments: { paypal: this.paypal.enabled, mode: this.paypal.mode, manual: methods.length ? { methods } : null } }
   }
 
   async changePlan(c: Ctx, code: string) {
@@ -115,7 +142,7 @@ export class BillingService {
     const invoiceNumber = () => `INV-${new Date().toISOString().slice(0, 7).replace('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`
 
     // Online or manual payments on: a paid plan is only switched on once the invoice is paid.
-    if (paid && (this.paypal.enabled || (await this.paymentInstructions()))) {
+    if (paid && (this.paypal.enabled || (await this.manualMethods()).length > 0)) {
       const checkoutInvoiceId = await this.db.transaction(async (tx) => {
         // Replace any unpaid plan invoice from an earlier attempt.
         await tx.update(invoices).set({ status: 'void' }).where(and(eq(invoices.institutionId, c.institutionId), eq(invoices.status, 'open'), sql`${invoices.planCode} is not null`))
@@ -176,9 +203,8 @@ export class BillingService {
       .orderBy(desc(invoices.issuedAt))
       .limit(100)
     const onFree = total - subs.filter((s) => s.code !== 'free').reduce((a, s) => a + s.count, 0)
-    const instructions = await this.paymentInstructions()
     return {
-      paymentInstructions: instructions,
+      paymentSettings: await this.paymentSettings(),
       awaitingReview: rows.filter((r) => r.invoice.status === 'open' && r.invoice.paymentSubmittedAt).length,
       summary: {
         monthlyRecurringCents: paidSubs.reduce((a, s) => a + s.price * s.count, 0),
@@ -228,16 +254,26 @@ export class BillingService {
   }
 
   // ------------------------------------------------------------- manual payment
-  /** The customer says they paid by bank or wallet transfer. The invoice stays open until the super admin confirms it. */
-  async submitManualPayment(c: Ctx, invoiceId: string, input: { method: string; reference: string; note?: string }) {
-    if (!(await this.paymentInstructions())) throw new AppException(409, 'MANUAL_PAYMENT_OFF', 'Payment by transfer is not set up')
+  /** The customer says they paid by transfer. Every detail the chosen method needs is required. The invoice stays open until the super admin confirms it. */
+  async submitManualPayment(c: Ctx, invoiceId: string, input: { method: string; details: Record<string, string>; note?: string }) {
+    const method = (await this.manualMethods()).find((m) => m.code === input.method)
+    if (!method) throw new AppException(409, 'MANUAL_PAYMENT_OFF', 'This payment method is not available')
+    const given: Record<string, string> = {}
+    for (const f of method.fields) {
+      const v = (input.details[f.name] ?? '').trim()
+      if (v.length < 3 || v.length > 120) throw new AppException(422, 'VALIDATION_FAILED', `${f.label} is required`)
+      if (f.name === 'senderPhone' && !/^[0-9+\s-]{8,16}$/.test(v)) throw new AppException(422, 'VALIDATION_FAILED', 'Enter your PalPay number using digits only')
+      given[f.name] = v
+    }
     const inv = await this.openInvoice(c.institutionId, invoiceId)
     if (inv.status !== 'open') throw new AppException(409, 'INVOICE_CLOSED', `This invoice is already ${inv.status}`)
+    const others = method.fields.filter((f) => f.name !== 'transactionId').map((f) => `${f.label}: ${given[f.name]}`)
+    const note = [method.label, ...others, input.note?.trim()].filter(Boolean).join(' · ')
     await this.db
       .update(invoices)
-      .set({ paymentReference: input.reference, paymentNote: `${input.method}${input.note ? ` — ${input.note}` : ''}`, paymentSubmittedAt: new Date() })
+      .set({ paymentReference: given.transactionId, paymentNote: note, paymentSubmittedAt: new Date() })
       .where(and(eq(invoices.id, inv.id), eq(invoices.status, 'open')))
-    await this.audit.log({ actorUserId: c.userId, institutionId: c.institutionId, action: 'invoice.payment_submitted', entityType: 'invoice', entityId: inv.id, metadata: { method: input.method }, ip: c.ip })
+    await this.audit.log({ actorUserId: c.userId, institutionId: c.institutionId, action: 'invoice.payment_submitted', entityType: 'invoice', entityId: inv.id, metadata: { method: method.code }, ip: c.ip })
     return this.overview(c.institutionId)
   }
 

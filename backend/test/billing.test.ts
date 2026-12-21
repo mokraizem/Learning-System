@@ -19,6 +19,8 @@ async function world() {
   await mk('s1@a.dev', A, 'student')
   await mk('admin@b.dev', B, 'institution_admin')
   await createUser(app, 'root@platform.dev', { superAdmin: true })
+  // These tests cover the immediate-activation mode, which applies when no payment method is set up.
+  await (await loggedIn(app, 'root@platform.dev')).put('/platform/billing/settings', { palpayNumber: '', bankDetails: '' })
   return {
     A, B, base: `/institutions/${A.id}`,
     admin: await loggedIn(app, 'admin@a.dev'), teacher: await loggedIn(app, 'teacher@a.dev'), s1: await loggedIn(app, 's1@a.dev'),

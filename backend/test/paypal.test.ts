@@ -59,7 +59,7 @@ describe('paypal payments', () => {
   it('keeps the old plan until PayPal confirms payment, then activates the new one', async () => {
     const w = await world()
     const up = (await w.admin.post(`${w.base}/billing/plan`, { planCode: 'pro' })).json()
-    expect(up.payments).toMatchObject({ paypal: true, mode: 'sandbox', manual: null })
+    expect(up.payments).toMatchObject({ paypal: true, mode: 'sandbox' })
     expect(up.plan.code).toBe('free') // not switched yet
     expect(up.invoices[0]).toMatchObject({ status: 'open', amountCents: 4900, planCode: 'pro' })
 

@@ -7,7 +7,8 @@ import { api, errorMessage } from '../../lib/api'
 
 interface Plan { code: string; name: string; description: string; priceCents: number; currency: string; maxStudents: number | null; maxCourses: number | null }
 interface Invoice { id: string; number: string; description: string; amountCents: number; currency: string; status: 'open' | 'paid' | 'void'; issuedAt: string; dueAt: string; paidAt: string | null; institutionName?: string; planCode?: string | null; paymentMethod?: string | null; paymentReference?: string | null; paymentNote?: string | null; paymentSubmittedAt?: string | null }
-interface Overview { plan: Plan; currentPeriodEnd: string | null; usage: { students: number; courses: number }; plans: Plan[]; invoices: Invoice[]; payments?: { paypal: boolean; mode: 'sandbox' | 'live'; manual: { instructions: string } | null }; checkoutInvoiceId?: string }
+interface ManualMethod { code: 'palpay' | 'bank'; label: string; instructions: string; fields: { name: string; label: string; hint?: string }[] }
+interface Overview { plan: Plan; currentPeriodEnd: string | null; usage: { students: number; courses: number }; plans: Plan[]; invoices: Invoice[]; payments?: { paypal: boolean; mode: 'sandbox' | 'live'; manual: { methods: ManualMethod[] } | null }; checkoutInvoiceId?: string }
 
 export const money = (cents: number, currency = 'usd') => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100)
 const limit = (n: number | null) => (n === null ? 'Unlimited' : n.toLocaleString())
@@ -47,42 +48,53 @@ export function InvoiceTable({ invoices, actions }: { invoices: Invoice[]; actio
   )
 }
 
-/** Lets the admin pay one open invoice: PayPal and/or a bank or wallet transfer reported with its reference number. */
+/** Lets the admin pay one open invoice. They pick a method, and every detail that method needs is required. */
 function PayInvoiceModal({ invoice, payments, base, onClose, onPayPal, paypalBusy }: { invoice: Invoice | null; payments: NonNullable<Overview['payments']>; base: string; onClose: () => void; onPayPal: (id: string) => void; paypalBusy: boolean }) {
   const qc = useQueryClient()
   const toast = useToast()
-  const [method, setMethod] = useState('')
-  const [reference, setReference] = useState('')
+  const methods = payments.manual?.methods ?? []
+  const options = [...methods.map((m) => ({ code: m.code as string, label: m.label })), ...(payments.paypal ? [{ code: 'paypal', label: 'PayPal' }] : [])]
+  const [choice, setChoice] = useState<string>('')
+  const [details, setDetails] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const selected = choice || options[0]?.code || ''
+  const method = methods.find((m) => m.code === selected)
+  const close = () => { setChoice(''); setDetails({}); setNote(''); setError(null); onClose() }
   const send = useMutation({
-    mutationFn: async () => api.post(`${base}/invoices/${invoice!.id}/manual-payment`, { method, reference, note: note || undefined }),
-    onSuccess: async () => { toast.success('Thank you. We will confirm your transfer and switch your plan on.'); await qc.invalidateQueries({ queryKey: ['inst'] }); close() },
+    mutationFn: async () => api.post(`${base}/invoices/${invoice!.id}/manual-payment`, { method: selected, details, note: note || undefined }),
+    onSuccess: async () => { toast.success('Thank you. We will check your payment and switch your plan on.'); await qc.invalidateQueries({ queryKey: ['inst'] }); close() },
     onError: (e) => setError(errorMessage(e)),
   })
-  const close = () => { setMethod(''); setReference(''); setNote(''); setError(null); onClose() }
   if (!invoice) return null
   return (
     <Modal open title={`Pay ${invoice.number}`} onClose={close}>
       <div className="space-y-5">
         <p className="text-sm text-slate-600">{invoice.description}: <strong className="text-slate-900">{money(invoice.amountCents, invoice.currency)}</strong>. The plan starts once the payment is confirmed.</p>
-        {payments.paypal && (
-          <div>
-            <Button loading={paypalBusy} onClick={() => onPayPal(invoice.id)}>Pay with PayPal</Button>
+        <fieldset>
+          <legend className="mb-2 text-sm font-medium text-slate-900">How do you want to pay?</legend>
+          <div className="flex flex-wrap gap-2">
+            {options.map((o) => (
+              <label key={o.code} className={`cursor-pointer rounded-xl border px-4 py-2 text-sm font-medium transition ${selected === o.code ? 'border-primary-500 bg-primary-50 text-primary-900' : 'border-black/10 bg-white/60 text-slate-700 hover:bg-white'}`}>
+                <input type="radio" name="pay-method" className="sr-only" value={o.code} checked={selected === o.code} onChange={() => { setChoice(o.code); setError(null) }} />
+                {o.label}
+              </label>
+            ))}
           </div>
-        )}
-        {payments.manual && (
+        </fieldset>
+        {selected === 'paypal' && <div><Button loading={paypalBusy} onClick={() => onPayPal(invoice.id)}>Continue to PayPal</Button></div>}
+        {method && (
           <div className="rounded-2xl border border-black/5 bg-white/60 p-4">
-            <p className="text-sm font-medium text-slate-900">Pay by bank or wallet transfer</p>
-            <p className="mt-2 whitespace-pre-line rounded-xl bg-black/[0.04] p-3 text-sm text-slate-800">{payments.manual.instructions}</p>
-            <p className="mt-2 text-xs text-slate-500">Put <span className="font-mono">{invoice.number}</span> in the transfer note if you can. After paying, enter the transfer reference below.</p>
+            <p className="whitespace-pre-line rounded-xl bg-black/[0.04] p-3 text-sm text-slate-800">{method.instructions}</p>
+            <p className="mt-2 text-xs text-slate-500">Amount: <strong>{money(invoice.amountCents, invoice.currency)}</strong>. Add <span className="font-mono">{invoice.number}</span> as the note if you can. Then fill in the details below, all of them are required.</p>
             {invoice.paymentSubmittedAt ? (
-              <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You reported a transfer (ref {invoice.paymentReference}). It is waiting to be confirmed. You can send a new reference if it was wrong.</p>
+              <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">You already reported a payment (ref {invoice.paymentReference}). It is waiting to be confirmed. Send new details only if they were wrong.</p>
             ) : null}
             <form className="mt-3 space-y-3" onSubmit={(e) => { e.preventDefault(); setError(null); send.mutate() }}>
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-              <Field label="How did you pay?" hint="For example Bank of Palestine, Jawwal Pay, PalPay.">{(p) => <Input {...p} value={method} onChange={(e) => setMethod(e.target.value)} required minLength={2} />}</Field>
-              <Field label="Transfer reference or receipt number">{(p) => <Input {...p} value={reference} onChange={(e) => setReference(e.target.value)} required minLength={3} />}</Field>
+              {method.fields.map((f) => (
+                <Field key={`${method.code}-${f.name}`} label={f.label} hint={f.hint}>{(p) => <Input {...p} value={details[f.name] ?? ''} onChange={(e) => setDetails({ ...details, [f.name]: e.target.value })} required minLength={3} />}</Field>
+              ))}
               <Field label="Note (optional)">{(p) => <Input {...p} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
               <div className="flex justify-end gap-2"><Button variant="secondary" onClick={close}>Close</Button><Button type="submit" loading={send.isPending}>I have paid</Button></div>
             </form>
@@ -205,14 +217,14 @@ export function BillingPage() {
 
 /* -------------------------------------------------------------------- platform */
 
-interface PlatformOverview { paymentInstructions: string; awaitingReview: number; summary: { monthlyRecurringCents: number; openCents: number; collectedCents: number; byPlan: { code: string; name: string; count: number }[] }; invoices: Invoice[] }
+interface PlatformOverview { paymentSettings: { palpayNumber: string; bankDetails: string }; awaitingReview: number; summary: { monthlyRecurringCents: number; openCents: number; collectedCents: number; byPlan: { code: string; name: string; count: number }[] }; invoices: Invoice[] }
 
 export function PlatformBillingPage() {
   const qc = useQueryClient()
   const toast = useToast()
   const [status, setStatus] = useState<'' | 'open' | 'paid' | 'void'>('')
   const [confirm, setConfirm] = useState<{ invoice: Invoice; to: 'pay' | 'void' | 'reject-payment' } | null>(null)
-  const [instructions, setInstructions] = useState<string | null>(null)
+  const [draft, setDraft] = useState<{ palpayNumber?: string; bankDetails?: string }>({})
   const q = useQuery({ queryKey: ['platform', 'billing', status], queryFn: async () => (await api.get<PlatformOverview>('/platform/billing', { params: { status: status || undefined } })).data })
   const settle = useMutation({
     mutationFn: async (v: { id: string; to: 'pay' | 'void' | 'reject-payment' }) => api.post(`/platform/billing/invoices/${v.id}/${v.to}`),
@@ -220,8 +232,8 @@ export function PlatformBillingPage() {
     onError: (e) => { setConfirm(null); toast.error(errorMessage(e)) },
   })
   const saveInstructions = useMutation({
-    mutationFn: async (text: string) => api.put('/platform/billing/settings', { paymentInstructions: text }),
-    onSuccess: async () => { toast.success('Payment instructions saved'); setInstructions(null); await qc.invalidateQueries({ queryKey: ['platform', 'billing'] }) },
+    mutationFn: async (v: { palpayNumber: string; bankDetails: string }) => api.put('/platform/billing/settings', v),
+    onSuccess: async () => { toast.success('Payment details saved'); setDraft({}); await qc.invalidateQueries({ queryKey: ['platform', 'billing'] }) },
     onError: (e) => toast.error(errorMessage(e)),
   })
   return (
@@ -235,11 +247,26 @@ export function PlatformBillingPage() {
             <StatCard label="Collected" value={money(q.data.summary.collectedCents)} hint="Paid invoices" />
           </div>
           <Card className="mt-6 p-5">
-            <h2 className="text-sm font-semibold text-slate-900">How customers pay</h2>
-            <p className="mt-1 text-xs text-slate-500">Write your bank or wallet details here (for example Bank of Palestine account, Jawwal Pay or PalPay number). Institutions see this text when they pay an invoice, then report the transfer reference, and you confirm it below. Leave it empty to turn payment by transfer off.</p>
-            <label htmlFor="pay-instructions" className="sr-only">Payment instructions</label>
-            <textarea id="pay-instructions" rows={4} maxLength={2000} className="mt-3 w-full rounded-xl border border-black/10 bg-white/70 p-3 text-sm" placeholder="Bank of Palestine, account name, IBAN / wallet number…" value={instructions ?? q.data.paymentInstructions} onChange={(e) => setInstructions(e.target.value)} />
-            <div className="mt-2 flex justify-end"><Button disabled={instructions === null || instructions === q.data.paymentInstructions} loading={saveInstructions.isPending} onClick={() => instructions !== null && saveInstructions.mutate(instructions)}>Save</Button></div>
+            <h2 className="text-sm font-semibold text-slate-900">Where customers send money</h2>
+            <p className="mt-1 text-xs text-slate-500">Customers choose PalPay or bank transfer, see these details, and report their transfer. You confirm each one below. Clear a field to hide that method.</p>
+            {(() => {
+              const palpay = draft.palpayNumber ?? q.data.paymentSettings.palpayNumber
+              const bank = draft.bankDetails ?? q.data.paymentSettings.bankDetails
+              const changed = palpay !== q.data.paymentSettings.palpayNumber || bank !== q.data.paymentSettings.bankDetails
+              return (
+                <div className="mt-3 space-y-3">
+                  <div className="max-w-xs">
+                    <label htmlFor="palpay-number" className="text-sm font-medium text-slate-700">PalPay number</label>
+                    <Input id="palpay-number" inputMode="tel" value={palpay} onChange={(e) => setDraft({ ...draft, palpayNumber: e.target.value })} />
+                  </div>
+                  <div>
+                    <label htmlFor="bank-details" className="text-sm font-medium text-slate-700">Bank transfer details (optional)</label>
+                    <textarea id="bank-details" rows={3} maxLength={2000} className="mt-1 w-full rounded-xl border border-black/10 bg-white/70 p-3 text-sm" placeholder="Bank, account name, account number / IBAN" value={bank} onChange={(e) => setDraft({ ...draft, bankDetails: e.target.value })} />
+                  </div>
+                  <div className="flex justify-end"><Button disabled={!changed} loading={saveInstructions.isPending} onClick={() => saveInstructions.mutate({ palpayNumber: palpay, bankDetails: bank })}>Save</Button></div>
+                </div>
+              )
+            })()}
           </Card>
           {q.data.awaitingReview > 0 && <p role="status" className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-sm text-amber-900">{q.data.awaitingReview} {q.data.awaitingReview === 1 ? 'payment is' : 'payments are'} waiting for you to check the transfer.</p>}
           <div className="mt-4 flex flex-wrap gap-2">

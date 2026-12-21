@@ -11,8 +11,11 @@ type User = typeof users.$inferSelect
 const uuid = new ParseUUIDPipe({ version: undefined })
 const planBody = z.object({ planCode: z.string().trim().min(1).max(40) })
 const orderBody = z.object({ orderId: z.string().trim().min(5).max(64) })
-const manualBody = z.object({ method: z.string().trim().min(2).max(60), reference: z.string().trim().min(3).max(120), note: z.string().trim().max(500).optional() })
-const settingsBody = z.object({ paymentInstructions: z.string().max(2000) })
+const manualBody = z.object({ method: z.enum(['palpay', 'bank']), details: z.record(z.string(), z.string().max(200)), note: z.string().trim().max(500).optional() })
+const settingsBody = z.object({
+  palpayNumber: z.string().trim().refine((v) => v === '' || /^[0-9+\s-]{8,16}$/.test(v), 'Enter the PalPay number using digits only'),
+  bankDetails: z.string().max(2000),
+})
 const statusQuery = z.object({ status: z.enum(['open', 'paid', 'void']).optional() })
 
 @Controller('institutions/:institutionId/billing')
@@ -56,7 +59,7 @@ export class PlatformBillingController {
   @HttpCode(200) @Post('invoices/:id/reject-payment')
   reject(@Param('id', uuid) id: string, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.rejectManualPayment(u.id, id, r.ip) }
   @HttpCode(200) @Put('settings')
-  settings(@Body(new ZodPipe(settingsBody)) b: z.infer<typeof settingsBody>, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.setPaymentInstructions(u.id, b.paymentInstructions, r.ip) }
+  settings(@Body(new ZodPipe(settingsBody)) b: z.infer<typeof settingsBody>, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.setPaymentSettings(u.id, b, r.ip) }
   @HttpCode(200) @Post('invoices/:id/void')
   void(@Param('id', uuid) id: string, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.settleInvoice(u.id, id, 'void', r.ip) }
 }

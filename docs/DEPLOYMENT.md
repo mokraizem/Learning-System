@@ -86,13 +86,13 @@ Paid plans are charged through PayPal Checkout (Orders v2). With PayPal set up, 
 
 `APP_URL` must be your public https address, because PayPal sends the payer back to `APP_URL/i/<institution>/billing`.
 
-## 9. Payment by bank or wallet transfer (no payment provider needed)
+## 9. Payment by PalPay or bank transfer (no payment provider needed)
 
 For places where PayPal and Stripe are not available, such as Gaza. No keys or secrets are involved.
 
-1. Sign in as the super admin, open **Billing**, and write your bank or wallet details in **How customers pay** (for example Bank of Palestine account and name, Jawwal Pay or PalPay number). Save. Leaving it empty turns this option off.
-2. From then on, choosing a paid plan creates an invoice and shows those details. The plan stays as it was until you confirm payment.
-3. The customer pays, then enters how they paid and the transfer reference. The invoice shows "awaiting confirmation" and the super admin's Billing page shows how many are waiting.
-4. Check your bank or wallet for the transfer. **Confirm payment** switches the plan on for 30 days. **Not received** clears the reference and keeps the invoice open.
+1. Sign in as the super admin and open **Billing**, **Where customers send money**. The PalPay number starts as `0593661876`; change it there any time. Bank transfer details are optional (leave empty to hide that method).
+2. When an institution picks a paid plan, it gets an invoice and chooses PalPay, bank transfer (or PayPal, if set up). Every detail of the chosen method is required: for PalPay their PalPay number and the transaction number, for a bank the account name, bank and transfer reference.
+3. The invoice shows "awaiting confirmation", and the super admin's Billing page counts how many are waiting.
+4. Check the money arrived. **Confirm payment** switches the plan on for 30 days. **Not received** clears the details and keeps the invoice open.
 
-It works alongside PayPal: if both are set up, the customer sees both options.
+If PalPay and bank details are both cleared, no manual method is offered and the older behaviour applies (the plan switches on at once and the invoice is settled by hand).

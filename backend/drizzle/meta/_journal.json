@@ -71,6 +71,13 @@
       "when": 1797863042474,
       "tag": "0009_manual_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797864162685,
+      "tag": "0010_payment_settings",
+      "breakpoints": true
     }
   ]
 }
