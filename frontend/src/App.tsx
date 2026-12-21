@@ -5,6 +5,7 @@ import { ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
 import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/AuthPages'
 import { AssignmentPage, ExamPage } from './pages/assessments/AssessmentsPages'
+import { CertificatePage, MyCertificatesPage, VerifyPage } from './pages/certificates/CertificatesPages'
 import { CourseDetailPage, CoursesPage, MyLearningPage } from './pages/courses/CoursesPages'
 import { InstitutionDashboardPage, InstitutionMembersPage, InstitutionSettingsPage } from './pages/institution/InstitutionPages'
 import { NotFoundPage, ProfilePage, WelcomePage } from './pages/Misc'
@@ -23,6 +24,8 @@ export default function App() {
           <AuthProvider>
             <Routes>
               <Route path="/status" element={<StatusPage />} />
+              <Route path="/verify" element={<VerifyPage />} />
+              <Route path="/verify/:code" element={<VerifyPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -46,6 +49,8 @@ export default function App() {
                   <Route path="i/:institutionId" element={<InstitutionRoute />}>
                     <Route index element={<InstitutionDashboardPage />} />
                     <Route path="learning" element={<MyLearningPage />} />
+                    <Route path="certificates" element={<MyCertificatesPage />} />
+                    <Route path="certificates/:certificateId" element={<CertificatePage />} />
                     <Route path="courses" element={<CoursesPage />} />
                     <Route path="courses/:courseId" element={<CourseDetailPage />} />
                     <Route path="exams/:examId" element={<ExamPage />} />

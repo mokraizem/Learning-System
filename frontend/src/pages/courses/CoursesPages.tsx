@@ -9,6 +9,7 @@ import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, Input, Loading, Modal, PageHeader, Pagination, Select, useDebounced, useToast,
 } from '../../components/ui'
 import { api, errorMessage, type Paged } from '../../lib/api'
+import { CourseCertificate, CourseCertificatesStaff } from '../certificates/CertificatesPages'
 import { CourseAssessments } from '../assessments/AssessmentsPages'
 
 type CourseStatus = 'draft' | 'published' | 'archived'
@@ -484,6 +485,8 @@ export function CourseDetailPage() {
 
       <CourseAssessments courseId={courseId} canEdit={edit} visible={!student || !!prog?.enrolled} />
 
+      {student && <CourseCertificate courseId={courseId} enrolled={!!prog?.enrolled} />}
+      {edit && course.status === 'published' && <CourseCertificatesStaff courseId={courseId} />}
       {edit && course.status === 'published' && <Roster institutionId={inst.institutionId} courseId={courseId} />}
 
       <TitleModal key={prompt ? `${prompt.kind}-${prompt.lesson?.id ?? prompt.section?.id ?? 'new'}-${prompt.sectionId ?? ''}` : 'none'} prompt={prompt} onClose={() => setPrompt(null)} onSubmit={savePrompt} busy={false} error={promptError} />
