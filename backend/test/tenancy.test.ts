@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs'
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { tenantKey } from '../src/common/tenant-cache.js'
 import { DB, type Database } from '../src/database/database.module.js'
@@ -334,5 +335,22 @@ describe('adding members directly', () => {
     expect(row?.role).toBe('instructor')
     expect((await root.get(`/platform/institutions/${w.B.id}/members`)).json().data.length).toBeGreaterThanOrEqual(3)
     expect((await (await loggedIn(app, 'admin-a@test.dev')).post(`/platform/institutions/${w.B.id}/members`, { email: 'z@test.dev', role: 'student' })).statusCode).toBe(403)
+  })
+})
+
+describe('standard categories', () => {
+  it('gives new institutions the university faculties, and the migration backfills existing ones', async () => {
+    const root = await (async () => { await createUser(app, 'root2@platform.test', { superAdmin: true }); return loggedIn(app, 'root2@platform.test') })()
+    const created = (await root.post('/platform/institutions', { name: 'Fresh College', adminEmail: 'nobody@fresh.test' })).json().institution
+    const list = (await root.get(`/platform/institutions/${created.id}/categories`)).json().data as { name: string }[]
+    expect(list).toHaveLength(12)
+    expect(list.map((c) => c.name)).toContain('Information Technology (كلية تكنولوجيا المعلومات)')
+    // An institution created before the migration has none; running the migration SQL adds them, and twice is harmless.
+    const old = await createInstitution(app, 'Old School')
+    expect((await root.get(`/platform/institutions/${old.id}/categories`)).json().data).toHaveLength(0)
+    const sqlText = readFileSync(new URL('../drizzle/0008_iug_categories.sql', import.meta.url), 'utf8')
+    await db().execute(sql.raw(sqlText))
+    await db().execute(sql.raw(sqlText))
+    expect((await root.get(`/platform/institutions/${old.id}/categories`)).json().data).toHaveLength(12)
   })
 })

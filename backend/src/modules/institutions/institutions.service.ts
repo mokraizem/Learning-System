@@ -13,7 +13,20 @@ import { MailerService } from '../notifications/mailer.service.js'
 
 type Role = (typeof institutionUser.$inferSelect)['role']
 const DAY = 24 * 60 * 60 * 1000
-const DEFAULT_CATEGORIES = ['IT', 'Business', 'Design', 'Languages', 'Science', 'Health']
+const DEFAULT_CATEGORIES = [
+  'Medicine (كلية الطب)',
+  'Engineering (كلية الهندسة)',
+  'Information Technology (كلية تكنولوجيا المعلومات)',
+  'Nursing (كلية التمريض)',
+  'Health Sciences (كلية العلوم الصحية)',
+  'Usul al-Din (كلية أصول الدين)',
+  'Arts (كلية الآداب)',
+  'Education (كلية التربية)',
+  'Science (كلية العلوم)',
+  'Sharia and Law (كلية الشريعة والقانون)',
+  'Economics and Administrative Sciences (كلية الاقتصاد والعلوم الإدارية)',
+  'Educational Qualification (التأهيل التربوي)',
+]
 
 function slugify(name: string): string {
   const base = name
@@ -109,7 +122,7 @@ export class InstitutionsService {
       }
     }
     if (!institution) throw new AppException(409, 'SLUG_TAKEN', 'Could not generate a unique slug')
-    // Start every institution with common subject areas; admins can rename, add or remove them.
+    // Start every institution with the Islamic University of Gaza faculties; admins can rename, add or remove them.
     await this.db.insert(categories).values(DEFAULT_CATEGORIES.map((name) => ({ institutionId: institution!.id, name, slug: slugify(name) }))).onConflictDoNothing()
     await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'institution.created', entityType: 'institution', entityId: institution.id, ip })
     // Someone who already has an account becomes the administrator straight away. Otherwise they get an
