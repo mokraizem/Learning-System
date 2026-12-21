@@ -57,7 +57,8 @@ describe('sign-in rate limit', () => {
   })
 
   it('slows repeated sign-in attempts from one client but not normal browsing', async () => {
-    const attempt = () => app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: 'nobody@example.com', password: 'wrong-password-1' }, remoteAddress: '203.0.113.9' })
+    const who = Math.random().toString(36).slice(2)
+    const attempt = () => app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: `nobody-${who}@example.com`, password: 'wrong-password-1' }, remoteAddress: '203.0.113.9' })
     const codes: number[] = []
     for (let i = 0; i < 6; i++) codes.push((await attempt()).statusCode)
     expect(codes.slice(0, 4).every((c) => c !== 429)).toBe(true)

@@ -10,6 +10,7 @@ This is what to do before real people use EduSphere, and how to run it afterward
 | Demo accounts are gone | Remove `SEED_DEMO_DATA` from the environment. Then sign in as `admin@superadmin.com` and change the password, or delete the three demo users in the database. Removing the variable does **not** delete accounts that already exist. |
 | Real super admin exists | Create your own account, then set `is_super_admin = true` for it in the database (there is deliberately no sign-up path to this role). |
 | Email works | Set `SMTP_URL` (for example `smtps://user:password@smtp.example.com`) and `MAIL_FROM`. Without it, invitations, verification and password-reset emails are only written to the log and nobody receives them. |
+| PayPal is live | Follow section 8, then set `PAYPAL_MODE=live` with your **live** credentials. |
 | `APP_URL` is your public address | For example `https://learn.example.com`. It is used in every email link. |
 | Database backups | Turn on automated backups and point-in-time recovery with your database host (Neon: project settings, Backups). Do a test restore once. |
 
@@ -24,6 +25,8 @@ The backend prints a warning at startup for each of these that is wrong (look fo
 | `REDIS_URL` | yes | Sessions, rate limits and queues. |
 | `APP_URL` | yes in production | Public https address of the site. |
 | `SMTP_URL`, `MAIL_FROM` | yes in production | Outgoing email. |
+| `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | to take payments | PayPal REST app credentials (section 8). Both must be set to switch online payments on. |
+| `PAYPAL_MODE` | no (default `sandbox`) | `sandbox` = test money, `live` = real money. Must match the credentials. |
 | `PORT` | no | Default 3000. |
 | `SESSION_TTL_SECONDS` | no | Default 7 days. |
 | `MIGRATE_ON_BOOT` | no | Default true. Applies pending migrations when the server starts. |
@@ -61,9 +64,24 @@ Health checks:
 
 ## 7. Known limits
 
-- **No online payments.** Billing has plans, limits and invoices, but invoices are marked paid by a platform administrator. Taking cards needs a payment provider account (for example Stripe) and its keys.
+- **PayPal only, one-off payments.** A paid plan lasts 30 days from payment. There is no automatic renewal or reminder yet: an institution pays a new invoice by choosing the plan again. Refunds are done in the PayPal dashboard and the invoice is then voided by hand.
 - **No file uploads.** Lessons are text, video links or web links. Avatars and attachments need private object storage.
 - **Email needs SMTP** (see above).
 - **Changing a member's role to student** does not check the plan's student limit. Invitations do.
 - **Docker Compose** is syntax-checked but has not been run end to end.
 - **Backups and restore** are the database host's job; test them.
+
+## 8. PayPal payments
+
+Paid plans are charged through PayPal Checkout (Orders v2). With PayPal set up, choosing a paid plan creates an invoice and sends the administrator to PayPal. The plan switches on only after PayPal confirms the payment for exactly that invoice and amount. Card details and PayPal passwords never reach this server.
+
+1. Sign in at <https://developer.paypal.com/dashboard/applications> with the PayPal **Business** account that should receive the money.
+2. Open **Apps & Credentials**. Start with the **Sandbox** tab and create an app (type Merchant). Copy its **Client ID** and **Secret**.
+3. Add two environment variables to the backend (Vercel: Project, Settings, Environment Variables; or your `.env`):
+   - `PAYPAL_CLIENT_ID`
+   - `PAYPAL_CLIENT_SECRET`
+   - leave `PAYPAL_MODE` unset (or `sandbox`) while testing.
+4. Redeploy. The Billing page now shows a "test mode" notice and the "Pay with PayPal" button. Pay with a sandbox buyer account from the **Sandbox, Accounts** page of the PayPal dashboard.
+5. To take real money, switch to the **Live** tab, create a live app, and replace both values with the live Client ID and Secret. Set `PAYPAL_MODE=live` and redeploy.
+
+`APP_URL` must be your public https address, because PayPal sends the payer back to `APP_URL/i/<institution>/billing`.

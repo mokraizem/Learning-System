@@ -10,6 +10,7 @@ import { BillingService } from './billing.service.js'
 type User = typeof users.$inferSelect
 const uuid = new ParseUUIDPipe({ version: undefined })
 const planBody = z.object({ planCode: z.string().trim().min(1).max(40) })
+const orderBody = z.object({ orderId: z.string().trim().min(5).max(64) })
 const statusQuery = z.object({ status: z.enum(['open', 'paid', 'void']).optional() })
 
 @Controller('institutions/:institutionId/billing')
@@ -21,6 +22,17 @@ export class BillingController {
   @TenantAccess('institution_admin') @HttpCode(200) @Post('plan')
   change(@Tenant() t: TenantContext, @CurrentUser() u: User, @Req() r: FastifyRequest, @Body(new ZodPipe(planBody)) b: z.infer<typeof planBody>) {
     return this.svc.changePlan({ institutionId: t.institution.id, userId: u.id, ip: r.ip }, b.planCode)
+  }
+
+  /** Starts a PayPal payment for one invoice. Returns the PayPal page to send the payer to. */
+  @TenantAccess('institution_admin') @HttpCode(200) @Post('invoices/:invoiceId/paypal/order')
+  order(@Tenant() t: TenantContext, @CurrentUser() u: User, @Req() r: FastifyRequest, @Param('invoiceId', uuid) invoiceId: string) {
+    return this.svc.paypalOrder({ institutionId: t.institution.id, userId: u.id, ip: r.ip }, invoiceId)
+  }
+  /** Called when the payer comes back from PayPal. Captures the payment and marks the invoice paid. */
+  @TenantAccess('institution_admin') @HttpCode(200) @Post('invoices/:invoiceId/paypal/capture')
+  capture(@Tenant() t: TenantContext, @CurrentUser() u: User, @Req() r: FastifyRequest, @Param('invoiceId', uuid) invoiceId: string, @Body(new ZodPipe(orderBody)) b: z.infer<typeof orderBody>) {
+    return this.svc.paypalCapture({ institutionId: t.institution.id, userId: u.id, ip: r.ip }, invoiceId, b.orderId)
   }
 }
 

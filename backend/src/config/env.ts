@@ -28,6 +28,11 @@ const schema = z.object({
   MAIL_FROM: z.string().default('EduSphere <no-reply@edusphere.local>'),
   /** e.g. smtps://user:pass@smtp.example.com. Without it emails are only logged (development). */
   SMTP_URL: z.string().optional(),
+  /** PayPal REST app credentials. Online payments are on only when both are set. */
+  PAYPAL_CLIENT_ID: z.string().optional(),
+  PAYPAL_CLIENT_SECRET: z.string().optional(),
+  /** "sandbox" uses PayPal test money; "live" moves real money. */
+  PAYPAL_MODE: z.enum(['sandbox', 'live']).default('sandbox'),
 })
 
 export type Env = z.infer<typeof schema>
@@ -49,6 +54,7 @@ export function productionWarnings(env: Env): string[] {
   if (!/^https:\/\//.test(env.APP_URL)) out.push(`APP_URL is "${env.APP_URL}". Emails will contain broken links. Set it to your public https:// address.`)
   if (!env.SMTP_URL) out.push('SMTP_URL is not set. Invitation, verification and password-reset emails are only written to the log, so nobody receives them.')
   if (env.SEED_DEMO_DATA) out.push('SEED_DEMO_DATA is true. Accounts with publicly documented passwords exist. Switch it off and change those passwords before real users sign up.')
+  if (env.PAYPAL_CLIENT_ID && env.PAYPAL_CLIENT_SECRET && env.PAYPAL_MODE === 'sandbox') out.push('PayPal is in sandbox mode: payments use test money. Set PAYPAL_MODE=live with live credentials to take real payments.')
   if (!env.MIGRATE_ON_BOOT) out.push('MIGRATE_ON_BOOT is false. Run the migrations yourself before deploying a new version.')
   return out
 }

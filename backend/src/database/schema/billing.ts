@@ -46,6 +46,11 @@ export const invoices = pgTable(
     issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
     dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
     paidAt: timestamp('paid_at', { withTimezone: true }),
+    // When set, paying this invoice activates that plan (used when online payments are on).
+    planCode: text('plan_code'),
+    paymentMethod: text('payment_method'),
+    paypalOrderId: text('paypal_order_id'),
+    paypalCaptureId: text('paypal_capture_id'),
   },
-  (t) => [uniqueIndex('invoices_number_uq').on(t.number), index('invoices_institution_idx').on(t.institutionId, t.issuedAt)],
+  (t) => [uniqueIndex('invoices_number_uq').on(t.number), uniqueIndex('invoices_paypal_capture_uq').on(t.paypalCaptureId), index('invoices_institution_idx').on(t.institutionId, t.issuedAt)],
 )

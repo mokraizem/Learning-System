@@ -50,6 +50,13 @@
       "when": 1797861541374,
       "tag": "0006_teacher_category",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797862169543,
+      "tag": "0007_paypal_payments",
+      "breakpoints": true
     }
   ]
 }

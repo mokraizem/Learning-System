@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useInstitution } from '../../components/AppLayout'
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Loading, PageHeader, Select, StatCard, Table, Td, Th, formatDate, useToast } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 
 interface Plan { code: string; name: string; description: string; priceCents: number; currency: string; maxStudents: number | null; maxCourses: number | null }
-interface Invoice { id: string; number: string; description: string; amountCents: number; currency: string; status: 'open' | 'paid' | 'void'; issuedAt: string; dueAt: string; paidAt: string | null; institutionName?: string }
-interface Overview { plan: Plan; currentPeriodEnd: string | null; usage: { students: number; courses: number }; plans: Plan[]; invoices: Invoice[] }
+interface Invoice { id: string; number: string; description: string; amountCents: number; currency: string; status: 'open' | 'paid' | 'void'; issuedAt: string; dueAt: string; paidAt: string | null; institutionName?: string; planCode?: string | null; paymentMethod?: string | null }
+interface Overview { plan: Plan; currentPeriodEnd: string | null; usage: { students: number; courses: number }; plans: Plan[]; invoices: Invoice[]; payments?: { paypal: boolean; mode: 'sandbox' | 'live' }; checkoutInvoiceId?: string }
 
 export const money = (cents: number, currency = 'usd') => new Intl.NumberFormat(undefined, { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100)
 const limit = (n: number | null) => (n === null ? 'Unlimited' : n.toLocaleString())
@@ -55,18 +56,49 @@ export function BillingPage() {
   const base = `/institutions/${inst.institutionId}/billing`
   const [choosing, setChoosing] = useState<Plan | null>(null)
   const q = useQuery({ queryKey: ['inst', inst.institutionId, 'billing'], queryFn: async () => (await api.get<Overview>(base)).data })
+  const [params, setParams] = useSearchParams()
+  // Sends the payer to PayPal to approve the payment for one invoice.
+  const pay = useMutation({
+    mutationFn: async (invoiceId: string) => (await api.post<{ approveUrl: string }>(`${base}/invoices/${invoiceId}/paypal/order`)).data,
+    onSuccess: (r) => { window.location.assign(r.approveUrl) },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
   const change = useMutation({
     mutationFn: async (code: string) => (await api.post<Overview>(`${base}/plan`, { planCode: code })).data,
-    onSuccess: async (o) => { toast.success(`You are now on the ${o.plan.name} plan`); setChoosing(null); await qc.invalidateQueries({ queryKey: ['inst', inst.institutionId] }) },
+    onSuccess: async (o) => {
+      setChoosing(null)
+      await qc.invalidateQueries({ queryKey: ['inst', inst.institutionId] })
+      if (o.checkoutInvoiceId) { toast.success('Taking you to PayPal to pay for the plan…'); pay.mutate(o.checkoutInvoiceId); return }
+      toast.success(`You are now on the ${o.plan.name} plan`)
+    },
     onError: (e) => { setChoosing(null); toast.error(errorMessage(e)) },
   })
+  // PayPal sends the payer back here. Capture the payment once, then clean the address bar.
+  const capture = useMutation({
+    mutationFn: async (v: { invoice: string; orderId: string }) => (await api.post<Overview>(`${base}/invoices/${v.invoice}/paypal/capture`, { orderId: v.orderId })).data,
+    onSuccess: async (o) => { toast.success(`Payment received. You are on the ${o.plan.name} plan.`); await qc.invalidateQueries({ queryKey: ['inst', inst.institutionId] }) },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const handled = useRef(false)
+  const returned = params.get('paypal')
+  const returnedInvoice = params.get('invoice')
+  const returnedOrder = params.get('token')
+  useEffect(() => {
+    if (!returned || handled.current) return
+    handled.current = true
+    if (returned === 'return' && returnedInvoice && returnedOrder) capture.mutate({ invoice: returnedInvoice, orderId: returnedOrder })
+    else if (returned === 'cancel') toast.error('Payment cancelled. Nothing was charged. You can pay the invoice below whenever you like.')
+    setParams({}, { replace: true })
+  }, [returned, returnedInvoice, returnedOrder, capture, toast, setParams])
   if (q.isPending) return <Loading />
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
-  const { plan, usage, plans, invoices, currentPeriodEnd } = q.data
+  const { plan, usage, plans, invoices, currentPeriodEnd, payments } = q.data
   const owed = invoices.filter((i) => i.status === 'open').reduce((a, i) => a + i.amountCents, 0)
   return (
     <>
       <PageHeader title="Billing" description="Your plan, how much of it you use, and your invoices." />
+      {capture.isPending && <p role="status" className="mb-4 rounded-2xl border border-primary-200 bg-primary-50/70 p-4 text-sm text-primary-900">Confirming your payment with PayPal…</p>}
+      {payments?.paypal && payments.mode === 'sandbox' && <p className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-900">PayPal is in test mode: payments use PayPal sandbox money and no real money moves.</p>}
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Current plan" value={plan.name} hint={plan.priceCents ? `${money(plan.priceCents, plan.currency)} per month` : 'Free'} />
         <StatCard label="Amount due" value={money(owed)} hint={owed ? 'Unpaid invoices' : 'Nothing to pay'} />
@@ -103,16 +135,16 @@ export function BillingPage() {
 
       <Card className="mt-8">
         <h2 className="border-b border-slate-100 px-5 py-4 text-sm font-semibold text-slate-900">Invoices</h2>
-        {invoices.length === 0 ? <EmptyState title="No invoices yet" description="An invoice is created when you move to a paid plan." /> : <InvoiceTable invoices={invoices} />}
+        {invoices.length === 0 ? <EmptyState title="No invoices yet" description="An invoice is created when you move to a paid plan." /> : <InvoiceTable invoices={invoices} actions={payments?.paypal ? (i) => (i.status === 'open' ? <Button loading={pay.isPending && pay.variables === i.id} onClick={() => pay.mutate(i.id)}>Pay with PayPal</Button> : null) : undefined} />}
       </Card>
-      <p className="mt-3 text-xs text-slate-500">Online card payment isn’t connected yet. Invoices are settled with the platform administrator, who marks them paid.</p>
+      <p className="mt-3 text-xs text-slate-500">{payments?.paypal ? 'Payments are processed by PayPal. You can pay with your PayPal balance or a card through PayPal.' : 'Online payment isn’t switched on yet. Invoices are settled with the platform administrator, who marks them paid.'}</p>
 
       <ConfirmDialog
         open={!!choosing}
         title={`Switch to the ${choosing?.name} plan?`}
-        message={choosing && choosing.priceCents > 0 ? `The plan starts now and an invoice for ${money(choosing.priceCents, choosing.currency)} is created.` : 'The plan changes now. Your usage must fit within its limits.'}
-        confirmLabel="Confirm"
-        loading={change.isPending}
+        message={choosing && choosing.priceCents > 0 ? (payments?.paypal ? `You will be taken to PayPal to pay ${money(choosing.priceCents, choosing.currency)}. The ${choosing.name} plan starts as soon as the payment goes through.` : `The plan starts now and an invoice for ${money(choosing.priceCents, choosing.currency)} is created.`) : 'The plan changes now. Your usage must fit within its limits.'}
+        confirmLabel={choosing && choosing.priceCents > 0 && payments?.paypal ? 'Continue to PayPal' : 'Confirm'}
+        loading={change.isPending || pay.isPending}
         onCancel={() => setChoosing(null)}
         onConfirm={() => choosing && change.mutate(choosing.code)}
       />
