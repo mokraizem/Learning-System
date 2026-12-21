@@ -1,7 +1,10 @@
+import { createPortal } from 'react-dom'
 import { CountUp, spotlight } from './fx'
 import {
+  Children,
   createContext,
   forwardRef,
+  isValidElement,
   useCallback,
   useContext,
   useEffect,
@@ -71,8 +74,173 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
   return <input ref={ref} {...rest} className={cx(inputCls, className)} />
 })
 
-export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...rest }, ref) {
-  return <select ref={ref} {...rest} className={cx(inputCls, 'pr-8', className)} />
+interface Opt { value: string; label: ReactNode; disabled: boolean }
+const optionsOf = (children: ReactNode): Opt[] =>
+  Children.toArray(children).flatMap((c) => {
+    if (!isValidElement<{ value?: string | number; disabled?: boolean; children?: ReactNode }>(c) || c.type !== 'option') return []
+    const label = c.props.children
+    return [{ value: String(c.props.value ?? (typeof label === 'string' ? label : '')), label, disabled: !!c.props.disabled }]
+  })
+
+/**
+ * Same props as a native <select> (so forms and react-hook-form keep working), but shown as a glass pop-over list.
+ * A hidden native select stays the source of truth; picking an option writes to it and fires a real change event.
+ */
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select(
+  { className, children, id, value, defaultValue, disabled, onChange, onBlur, name, ...aria },
+  ref,
+) {
+  const native = useRef<HTMLSelectElement | null>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  const listId = useId()
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  const [pos, setPos] = useState<{ style: React.CSSProperties; host: HTMLElement } | null>(null)
+  const [internal, setInternal] = useState(value === undefined && defaultValue !== undefined ? String(defaultValue) : '')
+  const options = optionsOf(children)
+
+  // Uncontrolled use (react-hook-form) changes the native value behind our back, so re-read it after each render.
+  useEffect(() => {
+    const v = native.current?.value
+    if (value === undefined && v !== undefined && v !== internal) setInternal(v)
+    // `children` is new on every parent render, which is what we want here.
+  }, [value, internal, children])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!wrap.current?.contains(t) && !list.current?.contains(t)) setOpen(false)
+    }
+    const close = (e: Event) => { if (!list.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', onDown)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
+  }, [open])
+
+  const current = value !== undefined ? String(value) : internal
+  const selectedIndex = Math.max(0, options.findIndex((o) => o.value === current))
+  const shown = options[selectedIndex]
+
+  const toggle = () => {
+    if (disabled) return
+    if (!open) {
+      // The list is drawn outside the field so tables and cards with overflow can't clip it. Inside a modal it
+      // must live in the dialog (the browser's top layer) and is positioned against the dialog.
+      const r = wrap.current!.getBoundingClientRect()
+      const dialog = wrap.current!.closest('dialog') as HTMLElement | null
+      const host = dialog ?? document.body
+      const flip = window.innerHeight - r.bottom < 280 && r.top > window.innerHeight - r.bottom
+      const base = dialog ? dialog.getBoundingClientRect() : { left: 0, top: 0, bottom: window.innerHeight }
+      const ox = dialog ? dialog.clientLeft : 0
+      const oy = dialog ? dialog.clientTop : 0
+      const style: React.CSSProperties = {
+        position: dialog ? 'absolute' : 'fixed',
+        left: r.left - base.left - ox,
+        width: r.width,
+        ...(flip ? { bottom: base.bottom - r.top + 8 - (dialog ? 2 * oy : 0) } : { top: r.bottom - base.top - oy + 8 }),
+      }
+      setPos({ style, host })
+      setActive(selectedIndex)
+    }
+    setOpen((o) => !o)
+  }
+  const choose = (o: Opt) => {
+    setOpen(false)
+    const el = native.current
+    if (!el || o.disabled || o.value === el.value) return
+    // The prototype setter skips React's value tracking, so the change event below is not swallowed.
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(el, o.value)
+    el.dispatchEvent(new Event('change', { bubbles: true }))
+    setInternal(o.value)
+  }
+  const step = (from: number, dir: 1 | -1) => {
+    for (let i = from + dir; i >= 0 && i < options.length; i += dir) if (!options[i]!.disabled) return i
+    return from
+  }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (disabled) return
+    if (e.key === 'Escape') { if (open) { e.stopPropagation(); setOpen(false) } return }
+    if (e.key === 'Tab') { setOpen(false); return }
+    if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault()
+      if (!open) toggle()
+      else setActive((i) => step(i, e.key === 'ArrowDown' ? 1 : -1))
+    } else if (e.key === 'Home' || e.key === 'End') {
+      if (open) { e.preventDefault(); setActive(e.key === 'Home' ? 0 : options.length - 1) }
+    } else if (open && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      if (options[active]) choose(options[active]!)
+    }
+  }
+
+  return (
+    <div ref={wrap} className={cx('relative', className)} onKeyDown={onKey}>
+      <select
+        ref={(el) => { native.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el }}
+        name={name}
+        value={value}
+        defaultValue={defaultValue}
+        disabled={disabled}
+        onChange={onChange}
+        onBlur={onBlur}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="sr-only"
+      >
+        {children}
+      </select>
+      <button
+        type="button"
+        id={id}
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? listId : undefined}
+        aria-invalid={aria['aria-invalid']}
+        aria-describedby={aria['aria-describedby']}
+        onClick={toggle}
+        onBlur={(e) => { if (!wrap.current?.contains(e.relatedTarget as Node | null)) onBlur?.({ target: native.current, type: 'blur' } as unknown as React.FocusEvent<HTMLSelectElement>) }}
+        className={cx(inputCls, 'flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60')}
+      >
+        <span className="min-w-0 truncate">{shown?.label ?? ''}</span>
+        <svg className={cx('size-4 shrink-0 text-slate-500 transition-transform duration-300', open && 'rotate-180')} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m5 8 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {open && pos && createPortal(
+        <ul
+          ref={list}
+          style={pos.style}
+          id={listId}
+          role="listbox"
+          className="reveal z-[100] max-h-64 min-w-40 overflow-auto rounded-2xl bg-white/95 p-1.5 shadow-2xl ring-1 ring-black/5 backdrop-blur-2xl backdrop-saturate-150"
+        >
+          {options.map((o, i) => (
+            <li key={o.value + i} role="presentation">
+              <button
+                type="button"
+                role="option"
+                aria-selected={i === selectedIndex}
+                disabled={o.disabled}
+                tabIndex={-1}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => choose(o)}
+                className={cx('flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition disabled:opacity-40', i === active && 'bg-primary-50', i === selectedIndex ? 'font-semibold text-primary-700' : 'text-slate-800')}
+              >
+                <span className="truncate">{o.label}</span>
+                {i === selectedIndex && <svg className="size-4 shrink-0 text-primary-600" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+              </button>
+            </li>
+          ))}
+        </ul>,
+        pos.host,
+      )}
+    </div>
+  )
 })
 
 export function Field({

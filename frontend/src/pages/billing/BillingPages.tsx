@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useInstitution } from '../../components/AppLayout'
-import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Loading, PageHeader, StatCard, Table, Td, Th, formatDate, useToast } from '../../components/ui'
+import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Loading, PageHeader, Select, StatCard, Table, Td, Th, formatDate, useToast } from '../../components/ui'
 import { api, errorMessage } from '../../lib/api'
 
 interface Plan { code: string; name: string; description: string; priceCents: number; currency: string; maxStudents: number | null; maxCourses: number | null }
@@ -152,9 +152,9 @@ export function PlatformBillingPage() {
             <h2 className="text-sm font-semibold text-slate-900">Invoices</h2>
             <label className="text-sm text-slate-600">
               <span className="sr-only">Filter by status</span>
-              <select className="rounded-full bg-white/70 px-3 py-1.5 text-sm ring-1 ring-black/10" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
+              <Select className="w-36" value={status} onChange={(e) => setStatus(e.target.value as typeof status)}>
                 <option value="">All</option><option value="open">Open</option><option value="paid">Paid</option><option value="void">Void</option>
-              </select>
+              </Select>
             </label>
           </div>
           <Card>
