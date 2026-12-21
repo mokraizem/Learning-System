@@ -6,6 +6,7 @@ import { AuditModule } from './modules/audit/audit.service.js'
 import { CoursesModule } from './modules/courses/courses.module.js'
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module.js'
 import { AssessmentsModule } from './modules/assessments/assessments.module.js'
+import { CertificatesModule } from './modules/certificates/certificates.module.js'
 import { HealthModule } from './modules/health/health.module.js'
 import { IdentityModule } from './modules/identity/identity.module.js'
 import { InstitutionsModule } from './modules/institutions/institutions.module.js'
@@ -27,6 +28,7 @@ import { RedisModule } from './redis/redis.module.js'
     CoursesModule,
     EnrollmentsModule,
     AssessmentsModule,
+    CertificatesModule,
     HealthModule,
   ],
 })

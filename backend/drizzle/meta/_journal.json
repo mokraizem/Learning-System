@@ -29,6 +29,13 @@
       "when": 1797854227445,
       "tag": "0003_assessments",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797857241471,
+      "tag": "0004_certificates",
+      "breakpoints": true
     }
   ]
 }
