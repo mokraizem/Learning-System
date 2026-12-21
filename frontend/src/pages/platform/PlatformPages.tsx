@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { z } from 'zod'
@@ -270,11 +271,12 @@ export function PlatformInstitutionsPage() {
               <tbody className="divide-y divide-slate-100">
                 {q.data.data.map((i) => (
                   <tr key={i.id}>
-                    <Td><p className="font-medium text-slate-900">{i.name}</p><p className="text-xs text-slate-500">{i.slug}</p></Td>
+                    <Td><Link to={`/platform/institutions/${i.id}`} className="font-medium text-primary-700 hover:underline">{i.name}</Link><p className="text-xs text-slate-500">{i.slug}</p></Td>
                     <Td><StatusBadge status={i.status} /></Td>
                     <Td>{i.students}</Td><Td>{i.instructors}</Td><Td>{i.admins}</Td>
                     <Td>{formatDate(i.createdAt)}</Td>
                     <Td className="space-x-2 text-right">
+                      <Link to={`/platform/institutions/${i.id}`} className="inline-flex rounded-xl px-3 py-2 text-sm font-medium text-primary-700 hover:bg-white/60">Members</Link>
                       <Button variant="ghost" onClick={() => setAdding(i)}>Add people</Button>
                       <Button variant="ghost" onClick={() => setEditing(i)}>Edit</Button>
                       <Button variant={i.status === 'active' ? 'secondary' : 'primary'} onClick={() => setToggling(i)}>
@@ -299,6 +301,7 @@ export function PlatformInstitutionsPage() {
         categoriesUrl={`/platform/institutions/${adding?.id}/categories`}
         institutionName={adding?.name ?? ''}
         invalidate={['platform']}
+        canAssignCategory
       />
       <ConfirmDialog
         open={!!toggling}

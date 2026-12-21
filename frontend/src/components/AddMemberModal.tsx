@@ -32,13 +32,15 @@ interface Props {
   institutionName: string
   /** Query key prefix to refresh afterwards. */
   invalidate: readonly unknown[]
+  /** Only the super admin assigns categories. */
+  canAssignCategory?: boolean
 }
 
 /**
  * Adds a person to an institution right away. An existing account joins immediately; a new person can be
  * given an account here (name + first password) or, if those are left empty, is invited by email.
  */
-export function AddMemberModal({ open, onClose, membersUrl, categoriesUrl, institutionName, invalidate }: Props) {
+export function AddMemberModal({ open, onClose, membersUrl, categoriesUrl, institutionName, invalidate, canAssignCategory = false }: Props) {
   const qc = useQueryClient()
   const toast = useToast()
   const [serverError, setServerError] = useState<string | null>(null)
@@ -46,7 +48,7 @@ export function AddMemberModal({ open, onClose, membersUrl, categoriesUrl, insti
   const role = useWatch({ control: form.control, name: 'role' })
   const categories = useQuery({
     queryKey: [...invalidate, 'category-options', categoriesUrl],
-    enabled: open,
+    enabled: open && canAssignCategory,
     queryFn: async () => (await api.get<{ data: { id: string; name: string }[] }>(categoriesUrl)).data.data,
   })
   const close = () => {
@@ -65,7 +67,7 @@ export function AddMemberModal({ open, onClose, membersUrl, categoriesUrl, insti
             const res = await api.post<{ mode: 'added' | 'created' | 'invited' }>(membersUrl, {
               email: v.email,
               role: v.role,
-              categoryId: v.role === 'student' || !v.categoryId ? null : v.categoryId,
+              categoryId: !canAssignCategory || v.role === 'student' || !v.categoryId ? null : v.categoryId,
               name: v.name || undefined,
               password: v.password || undefined,
             })
@@ -91,7 +93,7 @@ export function AddMemberModal({ open, onClose, membersUrl, categoriesUrl, insti
             </Select>
           )}
         </Field>
-        {role !== 'student' && (
+        {canAssignCategory && role !== 'student' && (
           <Field label="Category" hint="The subject area this person works in. Teachers can only create exams and assignments in their own category.">
             {(p) => (
               <Select {...p} {...form.register('categoryId')}>

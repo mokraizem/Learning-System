@@ -35,6 +35,7 @@ const WelcomePage = page(() => import('./pages/Misc'), 'WelcomePage')
 const PlatformAuditPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformAuditPage')
 const PlatformDashboardPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformDashboardPage')
 const PlatformInstitutionsPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformInstitutionsPage')
+const PlatformInstitutionPage = page(() => import('./pages/platform/PlatformInstitutionPage'), 'PlatformInstitutionPage')
 const PlatformUsersPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformUsersPage')
 const StatusPage = page(() => import('./pages/StatusPage'), 'StatusPage')
 
@@ -70,6 +71,7 @@ export default function App() {
                   <Route path="platform" element={<RequireSuperAdmin />}>
                     <Route index element={<PlatformDashboardPage />} />
                     <Route path="institutions" element={<PlatformInstitutionsPage />} />
+                    <Route path="institutions/:institutionId" element={<PlatformInstitutionPage />} />
                     <Route path="users" element={<PlatformUsersPage />} />
                     <Route path="audit" element={<PlatformAuditPage />} />
                     <Route path="analytics" element={<PlatformAnalyticsPage />} />

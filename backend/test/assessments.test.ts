@@ -296,16 +296,22 @@ describe('teacher categories', () => {
     expect(res.json().error.code).toBe('CATEGORY_REQUIRED')
   })
 
-  it('lets an admin set a teacher category, and rejects other institutions categories', async () => {
+  it('lets only the super admin set a teacher category, and rejects other institutions categories', async () => {
     const w = await world()
+    await createUser(app, 'root@platform.dev', { superAdmin: true })
+    const root = await loggedIn(app, 'root@platform.dev')
     const art = await createCategory(app, w.A.id, 'Art')
     const foreign = await createCategory(app, w.B.id, 'Business')
-    const members = (await w.admin.get(`/institutions/${w.A.id}/members?role=instructor`)).json().data as { userId: string; email: string; categoryName: string | null }[]
-    const t2 = members.find((m) => m.email === 'teacher2@a.dev')!
+    const list = async () => ((await root.get(`/platform/institutions/${w.A.id}/members?role=instructor`)).json().data as { userId: string; email: string; categoryName: string | null }[])
+    const t2 = (await list()).find((m) => m.email === 'teacher2@a.dev')!
     expect(t2.categoryName).toBeNull()
-    expect((await w.admin.patch(`/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: foreign.id })).statusCode).toBe(422)
-    expect((await w.admin.patch(`/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: art.id })).statusCode).toBe(200)
-    const after = (await w.admin.get(`/institutions/${w.A.id}/members?role=instructor`)).json().data as { email: string; categoryName: string | null }[]
-    expect(after.find((m) => m.email === 'teacher2@a.dev')!.categoryName).toBe('Art')
+    // Institution admins cannot assign categories.
+    expect((await w.admin.patch(`/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: art.id })).statusCode).toBe(403)
+    expect((await root.patch(`/platform/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: foreign.id })).statusCode).toBe(422)
+    expect((await root.patch(`/platform/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: art.id })).statusCode).toBe(200)
+    expect((await list()).find((m) => m.email === 'teacher2@a.dev')!.categoryName).toBe('Art')
+    // The super admin can also change role and status.
+    expect((await root.patch(`/platform/institutions/${w.A.id}/members/${t2.userId}`, { status: 'suspended' })).statusCode).toBe(200)
+    expect((await w.admin.get(`/institutions/${w.A.id}/members?role=instructor`)).json().data.find((m: { email: string }) => m.email === 'teacher2@a.dev').categoryName).toBe('Art')
   })
 })

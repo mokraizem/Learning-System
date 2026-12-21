@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common'
 import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { ZodPipe } from '../../common/http.js'
+import { AppException, ZodPipe } from '../../common/http.js'
 import type { users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
 import { CurrentUser, PlatformAdmin, Public, Tenant, TenantAccess } from '../identity/access.js'
@@ -86,6 +86,13 @@ export class PlatformController {
     return { data: await this.institutions.categoriesOf(id) }
   }
 
+  @Patch('institutions/:id/members/:userId')
+  async updateMember(@Param('id', uuid) id: string, @Param('userId', uuid) userId: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
+    await this.institutions.requireInstitution(id)
+    const member = await this.institutions.updateMember(id, userId, body, user.id, req.ip)
+    return { member: { userId: member.userId, role: member.role, status: member.status, categoryId: member.categoryId } }
+  }
+
   @Get('institutions/:id/members')
   members(@Param('id', uuid) id: string, @Query(new ZodPipe(memberListQuery)) q: z.infer<typeof memberListQuery>) {
     return this.institutions.members(id, q)
@@ -140,6 +147,7 @@ export class TenantController {
   @TenantAccess('institution_admin')
   @Patch('members/:userId')
   async updateMember(@Tenant() t: TenantContext, @Param('userId', uuid) userId: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
+    if (body.categoryId !== undefined) throw new AppException(403, 'FORBIDDEN', 'Only the platform administrator can assign a category')
     const member = await this.institutions.updateMember(t.institution.id, userId, body, user.id, req.ip)
     return { member: { userId: member.userId, role: member.role, status: member.status, categoryId: member.categoryId } }
   }
@@ -147,6 +155,7 @@ export class TenantController {
   @TenantAccess('institution_admin')
   @Post('members')
   async addMember(@Tenant() t: TenantContext, @Body(new ZodPipe(addMemberSchema)) body: z.infer<typeof addMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
+    if (body.categoryId) throw new AppException(403, 'FORBIDDEN', 'Only the platform administrator can assign a category')
     return this.institutions.addMember(t.institution, body, user.id, req.ip)
   }
 
@@ -159,7 +168,8 @@ export class TenantController {
   @TenantAccess('institution_admin')
   @Post('invitations')
   async invite(@Tenant() t: TenantContext, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
-    return { invitation: await this.institutions.invite(t.institution, body.email, body.role, user.id, req.ip, body.categoryId) }
+    if (body.categoryId) throw new AppException(403, 'FORBIDDEN', 'Only the platform administrator can assign a category')
+    return { invitation: await this.institutions.invite(t.institution, body.email, body.role, user.id, req.ip) }
   }
 
   @TenantAccess('institution_admin')

@@ -117,10 +117,6 @@ export function InstitutionMembersPage() {
     queryFn: async () =>
       (await api.get<Paged<MemberRow>>(`/institutions/${id}/members`, { params: { page, search: debounced || undefined, role: role || undefined, status: status || undefined } })).data,
   })
-  const categories = useQuery({
-    queryKey: ['inst', id, 'categories'],
-    queryFn: async () => (await api.get<{ data: { id: string; name: string }[] }>(`/institutions/${id}/categories`)).data.data,
-  })
   const invitations = useQuery({
     queryKey: ['inst', id, 'invitations'],
     queryFn: async () => (await api.get<{ data: InvitationRow[] }>(`/institutions/${id}/invitations`)).data.data,
@@ -204,19 +200,7 @@ export function InstitutionMembersPage() {
                           <option value="student">Student</option>
                         </Select>
                       </Td>
-                      <Td>
-                        {m.role === 'student' ? (
-                          <span className="text-slate-400">&mdash;</span>
-                        ) : (
-                          <>
-                            <label className="sr-only" htmlFor={`cat-${m.userId}`}>Category for {m.name}</label>
-                            <Select id={`cat-${m.userId}`} className="w-40" value={m.categoryId ?? ''} disabled={patch.isPending} onChange={(e) => patch.mutate({ userId: m.userId, categoryId: e.target.value || null })}>
-                              <option value="">No category</option>
-                              {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                            </Select>
-                          </>
-                        )}
-                      </Td>
+                      <Td>{m.role === 'student' ? <span className="text-slate-400">&mdash;</span> : (m.categoryName ?? <span className="text-amber-700">Waiting for the platform administrator</span>)}</Td>
                       <Td><StatusBadge status={m.status} /></Td>
                       <Td>{formatDate(m.joinedAt)}</Td>
                       <Td className="text-right">
