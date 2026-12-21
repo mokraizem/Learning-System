@@ -9,6 +9,7 @@ import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, Input, Loading, Modal, PageHeader, Pagination, Select, useDebounced, useToast,
 } from '../../components/ui'
 import { api, errorMessage, type Paged } from '../../lib/api'
+import { CourseAssessments } from '../assessments/AssessmentsPages'
 
 type CourseStatus = 'draft' | 'published' | 'archived'
 type Level = 'beginner' | 'intermediate' | 'advanced'
@@ -480,6 +481,8 @@ export function CourseDetailPage() {
           ) : <EmptyState title="Nothing to read yet" description="Lessons will appear here once they are added." />}
         </Card>
       </div>
+
+      <CourseAssessments courseId={courseId} canEdit={edit} visible={!student || !!prog?.enrolled} />
 
       {edit && course.status === 'published' && <Roster institutionId={inst.institutionId} courseId={courseId} />}
 

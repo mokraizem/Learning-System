@@ -27,6 +27,21 @@ body {
 h1, h2, h3 { letter-spacing: -0.02em; }
 ::selection { background: #b3d7ff; }
 
+/* Tailwind v4 no longer gives buttons a pointer cursor, so restore it for everything clickable. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  input[type='button']:not(:disabled),
+  input[type='submit']:not(:disabled),
+  input[type='reset']:not(:disabled),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled),
+  select:not(:disabled),
+  label[for],
+  summary { cursor: pointer; }
+  button:disabled, [role='button'][aria-disabled='true'], input:disabled, select:disabled { cursor: not-allowed; }
+}
+
 /* ------------------------------------------------------------------ aurora */
 .aurora { position: fixed; inset: 0; z-index: -10; overflow: hidden; background: linear-gradient(180deg, #f7f7fb 0%, #eef0f8 100%); }
 .aurora i {

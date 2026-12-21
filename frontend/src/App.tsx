@@ -4,6 +4,7 @@ import { AppLayout, HomeRedirect, InstitutionRoute, RequireAuth, RequireSuperAdm
 import { ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
 import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/AuthPages'
+import { AssignmentPage, ExamPage } from './pages/assessments/AssessmentsPages'
 import { CourseDetailPage, CoursesPage, MyLearningPage } from './pages/courses/CoursesPages'
 import { InstitutionDashboardPage, InstitutionMembersPage, InstitutionSettingsPage } from './pages/institution/InstitutionPages'
 import { NotFoundPage, ProfilePage, WelcomePage } from './pages/Misc'
@@ -47,6 +48,8 @@ export default function App() {
                     <Route path="learning" element={<MyLearningPage />} />
                     <Route path="courses" element={<CoursesPage />} />
                     <Route path="courses/:courseId" element={<CourseDetailPage />} />
+                    <Route path="exams/:examId" element={<ExamPage />} />
+                    <Route path="assignments/:assignmentId" element={<AssignmentPage />} />
                     <Route path="members" element={<InstitutionMembersPage />} />
                     <Route path="settings" element={<InstitutionSettingsPage />} />
                   </Route>
