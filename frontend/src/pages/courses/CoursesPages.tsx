@@ -284,7 +284,7 @@ export function CoursesPage() {
         </>
       )}
       {staff && <NewCourseModal open={creating} onClose={() => setCreating(false)} institutionId={id} categories={categories.data ?? []} lockedCategoryId={inst.role === 'instructor' ? inst.categoryId : null} />}
-      {managing && <CategoriesModal open={managing} onClose={() => setManaging(false)} institutionId={id} categories={categories.data ?? []} lockedCategoryId={inst.role === 'instructor' ? inst.categoryId : null} />}
+      {managing && <CategoriesModal open={managing} onClose={() => setManaging(false)} institutionId={id} categories={categories.data ?? []} />}
     </>
   )
 }
