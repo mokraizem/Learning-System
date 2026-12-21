@@ -1,6 +1,6 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addMember, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
+import { addMember, createCategory, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
 
 let app: NestFastifyApplication
 beforeAll(async () => {
@@ -23,7 +23,8 @@ async function world() {
   }
   await mk('admin@a.dev', A, 'institution_admin')
   await mk('teacher@a.dev', A, 'instructor')
-  await mk('teacher2@a.dev', A, 'instructor')
+  const t2 = await createUser(app, 'teacher2@a.dev')
+  await addMember(app, A.id, t2.id, 'instructor', (await createCategory(app, A.id, 'Other')).id)
   const s1 = await mk('s1@a.dev', A, 'student')
   await mk('s2@a.dev', A, 'student')
   await mk('admin@b.dev', B, 'institution_admin')

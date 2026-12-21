@@ -98,6 +98,29 @@ describe('cross-tenant isolation', () => {
   })
 })
 
+describe('super admins are hidden from institution staff', () => {
+  it('does not list, edit, add or count a super admin who is a member', async () => {
+    const w = await world()
+    await addMember(app, w.A.id, w.superAdmin.id, 'instructor')
+    const admin = await loggedIn(app, 'admin-a@test.dev')
+    const list = await admin.get(`/institutions/${w.A.id}/members`)
+    expect(list.body).not.toContain('root@platform.test')
+    expect((await admin.patch(`/institutions/${w.A.id}/members/${w.superAdmin.id}`, { status: 'suspended' })).statusCode).toBe(404)
+    expect((await admin.patch(`/institutions/${w.A.id}/members/${w.superAdmin.id}`, { role: 'student' })).statusCode).toBe(404)
+    const dash = (await admin.get(`/institutions/${w.A.id}/dashboard`)).json()
+    expect(dash.counts.instructors).toBe(1)
+    // The super admin still sees and manages them from the platform pages.
+    const root = await loggedIn(app, 'root@platform.test')
+    expect((await root.get(`/platform/institutions/${w.A.id}/members`)).body).toContain('root@platform.test')
+    expect((await root.patch(`/platform/institutions/${w.A.id}/members/${w.superAdmin.id}`, { status: 'suspended' })).statusCode).toBe(200)
+  })
+  it('refuses to add a super admin account to an institution as an institution admin', async () => {
+    const w = await world()
+    const admin = await loggedIn(app, 'admin-a@test.dev')
+    expect((await admin.post(`/institutions/${w.A.id}/members`, { email: 'root@platform.test', role: 'student' })).statusCode).toBe(403)
+  })
+})
+
 describe('role-based access inside an institution', () => {
   it('students and instructors cannot use admin endpoints', async () => {
     const w = await world()

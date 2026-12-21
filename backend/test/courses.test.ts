@@ -1,6 +1,6 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addMember, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
+import { addMember, createCategory, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
 
 let app: NestFastifyApplication
 beforeAll(async () => {
@@ -23,7 +23,8 @@ async function world() {
   }
   const adminA = await mk('admin-a@t.dev', A, 'institution_admin')
   const teacherA = await mk('teacher-a@t.dev', A, 'instructor')
-  const teacher2A = await mk('teacher2-a@t.dev', A, 'instructor')
+  const teacher2A = await createUser(app, 'teacher2-a@t.dev')
+  await addMember(app, A.id, teacher2A.id, 'instructor', (await createCategory(app, A.id, 'Other')).id)
   await mk('student-a@t.dev', A, 'student')
   const adminB = await mk('admin-b@t.dev', B, 'institution_admin')
   return {
@@ -108,6 +109,23 @@ describe('courses', () => {
     // The admin can reassign, but only to staff of this institution.
     expect((await w.admin.patch(`${base}/courses/${mine.id}`, { instructorId: w.teacher2A.id })).statusCode).toBe(200)
     expect((await w.admin.patch(`${base}/courses/${mine.id}`, { instructorId: w.adminB.id })).json().error.code).toBe('INVALID_INSTRUCTOR')
+  })
+
+  it('lets an instructor manage any course in their own category, but no other', async () => {
+    const w = await world()
+    const base = `/institutions/${w.A.id}`
+    const biz = await createCategory(app, w.A.id, 'Business')
+    const t3 = await createUser(app, 'teacher3-a@t.dev')
+    await addMember(app, w.A.id, t3.id, 'instructor', biz.id)
+    const teacher3 = await loggedIn(app, 'teacher3-a@t.dev')
+    const bizCourse = (await w.admin.post(`${base}/courses`, { title: 'Business Course', categoryId: biz.id })).json().course
+    const otherCourse = (await w.admin.post(`${base}/courses`, { title: 'Unrelated Course' })).json().course
+    expect((await teacher3.patch(`${base}/courses/${bizCourse.id}`, { title: 'Business Course 2' })).statusCode).toBe(200)
+    expect((await teacher3.post(`${base}/courses/${bizCourse.id}/sections`, { title: 'Intro' })).statusCode).toBe(201)
+    expect((await teacher3.get(`${base}/courses/${bizCourse.id}`)).json().course.canEdit).toBe(true)
+    expect((await teacher3.patch(`${base}/courses/${otherCourse.id}`, { title: 'Nope' })).statusCode).toBe(403)
+    // Another instructor outside the Business category still cannot touch it.
+    expect((await w.teacher2.patch(`${base}/courses/${bizCourse.id}`, { title: 'Nope' })).statusCode).toBe(403)
   })
 
   it('isolates tenants completely', async () => {

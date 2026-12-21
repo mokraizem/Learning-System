@@ -169,8 +169,10 @@ export class InstitutionsService {
 
   /* ----------------------------------------------------------------- tenant */
 
-  async members(institutionId: string, q: { page: number; pageSize: number; search?: string; role?: Role; status?: 'active' | 'suspended' }) {
+  async members(institutionId: string, viewerIsSuperAdmin: boolean, q: { page: number; pageSize: number; search?: string; role?: Role; status?: 'active' | 'suspended' }) {
     const conds: SQL[] = [eq(institutionUser.institutionId, institutionId), isNull(users.deletedAt)]
+    // Platform administrators are invisible to institution staff.
+    if (!viewerIsSuperAdmin) conds.push(eq(users.isSuperAdmin, false))
     if (q.role) conds.push(eq(institutionUser.role, q.role))
     if (q.status) conds.push(eq(institutionUser.status, q.status))
     if (q.search) conds.push(or(ilike(users.name, `%${q.search}%`), ilike(users.email, `%${q.search}%`))!)
@@ -202,7 +204,7 @@ export class InstitutionsService {
     return paginate(rows, total, q.page, q.pageSize)
   }
 
-  async updateMember(institutionId: string, userId: string, patch: { role?: Role; status?: 'active' | 'suspended'; categoryId?: string | null }, actorId: string, ip?: string) {
+  async updateMember(institutionId: string, userId: string, actorIsSuperAdmin: boolean, patch: { role?: Role; status?: 'active' | 'suspended'; categoryId?: string | null }, actorId: string, ip?: string) {
     await this.assertCategory(institutionId, patch.categoryId)
     return this.db.transaction(async (tx) => {
       // Lock this institution's admin memberships so two concurrent changes can't remove the last admin.
@@ -217,6 +219,10 @@ export class InstitutionsService {
         .where(and(eq(institutionUser.institutionId, institutionId), eq(institutionUser.userId, userId)))
         .limit(1)
       if (!target) throw new AppException(404, 'NOT_FOUND', 'Member not found')
+      if (!actorIsSuperAdmin) {
+        const [tu] = await tx.select({ s: users.isSuperAdmin }).from(users).where(eq(users.id, userId)).limit(1)
+        if (tu?.s) throw new AppException(404, 'NOT_FOUND', 'Member not found')
+      }
 
       const newRole = patch.role ?? target.role
       const newStatus = patch.status ?? target.status
@@ -254,7 +260,8 @@ export class InstitutionsService {
             suspended: sql<number>`count(*) filter (where ${institutionUser.status} = 'suspended')::int`,
           })
           .from(institutionUser)
-          .where(eq(institutionUser.institutionId, institutionId))
+          .innerJoin(users, eq(users.id, institutionUser.userId))
+          .where(and(eq(institutionUser.institutionId, institutionId), eq(users.isSuperAdmin, false)))
         const [{ pending } = { pending: 0 }] = await this.db
           .select({ pending: count() })
           .from(invitations)
@@ -338,6 +345,7 @@ export class InstitutionsService {
     input: { email: string; role: Role; categoryId?: string | null; name?: string; password?: string },
     actorId: string,
     ip?: string,
+    actorIsSuperAdmin = false,
   ): Promise<{ mode: 'added' | 'created' | 'invited'; userId?: string }> {
     const emailAddress = input.email.trim().toLowerCase()
     await this.assertCategory(institution.id, input.categoryId)
@@ -347,6 +355,7 @@ export class InstitutionsService {
       await this.invite(institution, emailAddress, input.role, actorId, ip, input.categoryId)
       return { mode: 'invited' }
     }
+    if (account?.isSuperAdmin && !actorIsSuperAdmin) throw new AppException(403, 'FORBIDDEN', 'This account cannot be added to an institution')
     if (account) {
       const [existing] = await this.db.select({ id: institutionUser.id }).from(institutionUser).where(and(eq(institutionUser.institutionId, institution.id), eq(institutionUser.userId, account.id))).limit(1)
       if (existing) throw new AppException(409, 'ALREADY_MEMBER', 'This person is already a member of the institution')

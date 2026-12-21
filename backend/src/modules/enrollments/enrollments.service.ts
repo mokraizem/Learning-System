@@ -5,6 +5,7 @@ import { DB, type Database } from '../../database/database.module.js'
 import { courses, enrollments, institutionUser, lessonProgress, lessons, users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
 import { AuditService } from '../audit/audit.service.js'
+import { canManageCourse } from '../courses/permissions.js'
 
 type Ctx = { t: TenantContext; userId: string; ip?: string }
 const notFound = (w: string) => new AppException(404, 'NOT_FOUND', `${w} not found`)
@@ -49,7 +50,7 @@ export class EnrollmentsService {
   /** Admins (or the course's instructor) enrol an active student member of this institution. */
   async enrolStudent(c: Ctx, courseId: string, studentId: string) {
     const course = await this.publishedCourse(c.t, courseId)
-    this.assertManages(c, course.instructorId)
+    this.assertManages(c, course)
     const [m] = await this.db
       .select({ id: institutionUser.id })
       .from(institutionUser)
@@ -135,8 +136,8 @@ export class EnrollmentsService {
     return { data: rows.map(({ totalLessons, doneLessons, ...r }) => ({ ...r, totalLessons, percent: percent(doneLessons, totalLessons) })) }
   }
 
-  private assertManages(c: Ctx | { t: TenantContext; userId: string }, instructorId: string | null) {
-    if (c.t.membership.role !== 'institution_admin' && !(c.t.membership.role === 'instructor' && instructorId === c.userId))
+  private assertManages(c: { t: TenantContext; userId: string }, course: { instructorId: string | null; categoryId: string | null }) {
+    if (!canManageCourse(c.t, c.userId, course))
       throw new AppException(403, 'FORBIDDEN', 'Only the course instructor or an administrator can do this')
   }
 
@@ -144,7 +145,7 @@ export class EnrollmentsService {
   async roster(c: { t: TenantContext; userId: string }, courseId: string, q: { page: number; pageSize: number }) {
     const course = await this.course(c.t, courseId)
     if (!course) throw notFound('Course')
-    this.assertManages(c, course.instructorId)
+    this.assertManages(c, course)
     const where = and(eq(enrollments.courseId, courseId), eq(enrollments.institutionId, c.t.institution.id), sql`${enrollments.status} <> 'dropped'`)
     const total = await this.db.select({ n: sql<number>`count(*)::int` }).from(enrollments).where(where)
     const lessonTotal = (await this.db.select({ n: sql<number>`count(*)::int` }).from(lessons).where(eq(lessons.courseId, courseId)))[0]?.n ?? 0

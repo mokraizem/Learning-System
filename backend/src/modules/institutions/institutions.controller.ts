@@ -78,7 +78,7 @@ export class PlatformController {
   /** The super admin can put anyone into any institution. */
   @Post('institutions/:id/members')
   async addMember(@Param('id', uuid) id: string, @Body(new ZodPipe(addMemberSchema)) body: z.infer<typeof addMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
-    return this.institutions.addMember(await this.institutions.requireInstitution(id), body, user.id, req.ip)
+    return this.institutions.addMember(await this.institutions.requireInstitution(id), body, user.id, req.ip, true)
   }
 
   @Get('institutions/:id/categories')
@@ -89,13 +89,13 @@ export class PlatformController {
   @Patch('institutions/:id/members/:userId')
   async updateMember(@Param('id', uuid) id: string, @Param('userId', uuid) userId: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
     await this.institutions.requireInstitution(id)
-    const member = await this.institutions.updateMember(id, userId, body, user.id, req.ip)
+    const member = await this.institutions.updateMember(id, userId, true, body, user.id, req.ip)
     return { member: { userId: member.userId, role: member.role, status: member.status, categoryId: member.categoryId } }
   }
 
   @Get('institutions/:id/members')
   members(@Param('id', uuid) id: string, @Query(new ZodPipe(memberListQuery)) q: z.infer<typeof memberListQuery>) {
-    return this.institutions.members(id, q)
+    return this.institutions.members(id, true, q)
   }
 
   @Get('users')
@@ -141,14 +141,14 @@ export class TenantController {
   @TenantAccess('institution_admin')
   @Get('members')
   members(@Tenant() t: TenantContext, @Query(new ZodPipe(memberListQuery)) q: z.infer<typeof memberListQuery>) {
-    return this.institutions.members(t.institution.id, q)
+    return this.institutions.members(t.institution.id, false, q)
   }
 
   @TenantAccess('institution_admin')
   @Patch('members/:userId')
   async updateMember(@Tenant() t: TenantContext, @Param('userId', uuid) userId: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
     if (body.categoryId !== undefined) throw new AppException(403, 'FORBIDDEN', 'Only the platform administrator can assign a category')
-    const member = await this.institutions.updateMember(t.institution.id, userId, body, user.id, req.ip)
+    const member = await this.institutions.updateMember(t.institution.id, userId, false, body, user.id, req.ip)
     return { member: { userId: member.userId, role: member.role, status: member.status, categoryId: member.categoryId } }
   }
 

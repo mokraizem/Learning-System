@@ -1,3 +1,4 @@
+import { canManageCourse } from './permissions.js'
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { randomBytes } from 'node:crypto'
@@ -52,7 +53,7 @@ export class CoursesService {
   /** Instructors may only change their own courses; admins may change any. */
   private async loadForEdit(c: Ctx, id: string): Promise<Course> {
     const course = await this.load(c, id)
-    if (!this.isAdmin(c.t) && course.instructorId !== c.userId) throw new AppException(403, 'FORBIDDEN', 'You can only edit courses you teach')
+    if (!canManageCourse(c.t, c.userId, course)) throw new AppException(403, 'FORBIDDEN', 'You can only edit courses you teach or courses in your own category')
     return course
   }
 
@@ -201,7 +202,7 @@ export class CoursesService {
         .leftJoin(users, eq(users.id, courses.instructorId))
         .where(eq(courses.id, id)),
     ])
-    const canEdit = this.isAdmin(c.t) || (this.isStaff(c.t) && course.instructorId === c.userId)
+    const canEdit = canManageCourse(c.t, c.userId, course)
     // Exams and assignments may only be authored by an instructor whose category matches the course.
     const canAuthor = this.isAdmin(c.t) || (canEdit && !!c.t.membership.categoryId && c.t.membership.categoryId === course.categoryId)
     // Students see the outline of any published course, but lesson content only once enrolled.

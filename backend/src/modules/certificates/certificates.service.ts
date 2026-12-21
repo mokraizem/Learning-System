@@ -6,6 +6,7 @@ import { DB, type Database } from '../../database/database.module.js'
 import { certificates, courses, enrollments, exams, users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
 import { AuditService } from '../audit/audit.service.js'
+import { canManageCourse } from '../courses/permissions.js'
 
 type Ctx = { t: TenantContext; userId: string; ip?: string }
 type Cert = typeof certificates.$inferSelect
@@ -31,8 +32,8 @@ export class CertificatesService {
     if (!c) throw notFound('Course')
     return c
   }
-  private assertManages(c: { t: TenantContext; userId: string }, instructorId: string | null) {
-    if (c.t.membership.role !== 'institution_admin' && !(c.t.membership.role === 'instructor' && instructorId === c.userId))
+  private assertManages(c: { t: TenantContext; userId: string }, course: { instructorId: string | null; categoryId: string | null }) {
+    if (!canManageCourse(c.t, c.userId, course))
       throw new AppException(403, 'FORBIDDEN', 'Only the course instructor or an administrator can do this')
   }
 
@@ -94,15 +95,15 @@ export class CertificatesService {
     if (!cert) throw notFound('Certificate')
     if (cert.userId !== c.userId) {
       if (c.t.membership.role === 'student') throw notFound('Certificate')
-      const instructorId = cert.courseId ? (await this.course(c.t, cert.courseId)).instructorId : null
-      this.assertManages(c, instructorId)
+      const course = cert.courseId ? await this.course(c.t, cert.courseId) : null
+      this.assertManages(c, course ?? { instructorId: null, categoryId: null })
     }
     return { certificate: view(cert) }
   }
 
   async forStaff(c: Ctx, courseId: string) {
     const course = await this.course(c.t, courseId)
-    this.assertManages(c, course.instructorId)
+    this.assertManages(c, course)
     const rows = await this.db
       .select({ cert: certificates, email: users.email })
       .from(certificates)

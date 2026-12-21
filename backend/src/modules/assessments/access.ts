@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import { AppException } from '../../common/http.js'
 import type { Database } from '../../database/database.module.js'
 import { courses, enrollments } from '../../database/schema/index.js'
+import { canManageCourse } from '../courses/permissions.js'
 import type { TenantContext } from '../../types/fastify.js'
 
 export type Ctx = { t: TenantContext; userId: string; ip?: string }
@@ -19,7 +20,7 @@ export async function loadCourse(db: Database, t: TenantContext, courseId: strin
 /** Admins, or the instructor who teaches the course, may manage its assessments. */
 export async function courseForManage(db: Database, c: Ctx, courseId: string) {
   const course = await loadCourse(db, c.t, courseId)
-  if (!isAdmin(c.t) && !(c.t.membership.role === 'instructor' && course.instructorId === c.userId))
+  if (!canManageCourse(c.t, c.userId, course))
     throw new AppException(403, 'FORBIDDEN', 'Only the course instructor or an administrator can do this')
   return course
 }
