@@ -99,8 +99,18 @@ export class InstitutionsService {
     }
     if (!institution) throw new AppException(409, 'SLUG_TAKEN', 'Could not generate a unique slug')
     await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'institution.created', entityType: 'institution', entityId: institution.id, ip })
+    // Someone who already has an account becomes the administrator straight away. Otherwise they get an
+    // invitation, which they can only open from the email. Without this, a new institution would show up
+    // for nobody until the invitation was accepted.
+    const email = input.adminEmail.trim().toLowerCase()
+    const [account] = await this.db.select({ id: users.id }).from(users).where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt), eq(users.status, 'active'))).limit(1)
+    if (account) {
+      await this.db.insert(institutionUser).values({ institutionId: institution.id, userId: account.id, role: 'institution_admin' }).onConflictDoNothing()
+      await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'member.added', entityType: 'user', entityId: account.id, metadata: { role: 'institution_admin' }, ip })
+      return { institution, adminAdded: true }
+    }
     await this.invite(institution, input.adminEmail, 'institution_admin', actorId, ip)
-    return institution
+    return { institution, adminAdded: false }
   }
 
   async update(id: string, input: { name?: string; settings?: Record<string, unknown> }, actorId: string, ip?: string) {

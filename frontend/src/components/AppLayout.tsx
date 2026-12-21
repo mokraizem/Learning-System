@@ -4,7 +4,8 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useMatch, useNavigate } f
 import { api, errorMessage, roleLabel, type Membership } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { Aurora, LiveStatus } from './fx'
-import { Button, Loading, Select, useToast } from './ui'
+import { InstitutionSwitcher } from './InstitutionSwitcher'
+import { Button, Loading, useToast } from './ui'
 
 interface InstitutionCtx {
   membership: Membership
@@ -160,22 +161,7 @@ export function AppLayout() {
             </svg>
           </button>
 
-          {me.memberships.length > 0 && (
-            <div className="w-72 max-w-[45vw]">
-              <label htmlFor="institution-switcher" className="sr-only">
-                Institution
-              </label>
-              <Select id="institution-switcher" value={institutionId ?? ''} onChange={(e) => e.target.value && navigate(`/i/${e.target.value}`)}>
-                {!current && <option value="">Switch institution…</option>}
-                {me.memberships.map((m) => (
-                  <option key={m.institutionId} value={m.institutionId}>
-                    {m.name}
-                    {m.institutionStatus === 'suspended' ? ' (suspended)' : ''}
-                  </option>
-                ))}
-              </Select>
-            </div>
-          )}
+          {me.memberships.length > 0 && <InstitutionSwitcher memberships={me.memberships} currentId={institutionId} />}
 
           <div className="ml-auto flex items-center gap-3">
             <LiveStatus />

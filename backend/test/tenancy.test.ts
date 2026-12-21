@@ -268,6 +268,19 @@ describe('platform administration', () => {
     expect((await root.post('/platform/institutions', { name: 'Explicit', slug: 'gamma-institute', adminEmail: 'o2@test.dev' })).json().error.code).toBe('SLUG_TAKEN')
   })
 
+  it('makes an existing account the administrator of a new institution right away', async () => {
+    const w = await world()
+    const root = await loggedIn(app, 'root@platform.test')
+    const res = await root.post('/platform/institutions', { name: 'Delta Hall', adminEmail: 'Admin-A@test.dev' })
+    expect(res.statusCode).toBe(201)
+    expect(res.json().adminAdded).toBe(true)
+    const admin = await loggedIn(app, 'admin-a@test.dev')
+    const me = (await admin.get('/auth/me')).json()
+    expect(me.memberships.map((m: { name: string; role: string }) => `${m.name}:${m.role}`)).toContain('Delta Hall:institution_admin')
+    expect(me.memberships.some((m: { institutionId: string }) => m.institutionId === w.A.id)).toBe(true)
+    expect((await admin.get(`/institutions/${res.json().institution.id}/members`)).statusCode).toBe(200)
+  })
+
   it('reports platform statistics, lists institutions and records an audit trail', async () => {
     await world()
     const root = await loggedIn(app, 'root@platform.test')

@@ -45,8 +45,8 @@ export class PlatformController {
 
   @Post('institutions')
   async create(@Body(new ZodPipe(createInstitutionSchema)) body: z.infer<typeof createInstitutionSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
-    const institution = await this.institutions.create(body, user.id, req.ip)
-    return { institution: await this.institutions.getForPlatform(institution.id) }
+    const { institution, adminAdded } = await this.institutions.create(body, user.id, req.ip)
+    return { institution: await this.institutions.getForPlatform(institution.id), adminAdded }
   }
 
   @Get('institutions/:id')

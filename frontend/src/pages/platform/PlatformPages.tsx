@@ -127,9 +127,9 @@ function CreateInstitutionModal({ open, onClose }: { open: boolean; onClose: () 
         onSubmit={form.handleSubmit(async (v) => {
           setServerError(null)
           try {
-            await api.post('/platform/institutions', { name: v.name, adminEmail: v.adminEmail, ...(v.slug ? { slug: v.slug } : {}) })
+            const res = await api.post<{ adminAdded: boolean }>('/platform/institutions', { name: v.name, adminEmail: v.adminEmail, ...(v.slug ? { slug: v.slug } : {}) })
             await qc.invalidateQueries({ queryKey: ['platform'] })
-            toast.success('Institution created and administrator invited')
+            toast.success(res.data.adminAdded ? 'Institution created. That account is now its administrator.' : 'Institution created and administrator invited by email')
             close()
           } catch (e) {
             setServerError(errorMessage(e))
@@ -143,7 +143,7 @@ function CreateInstitutionModal({ open, onClose }: { open: boolean; onClose: () 
         <Field label="Slug (optional)" error={form.formState.errors.slug?.message} hint="Generated from the name if left empty.">
           {(p) => <Input {...p} {...form.register('slug')} />}
         </Field>
-        <Field label="First administrator’s email" error={form.formState.errors.adminEmail?.message} hint="They receive an invitation to administer the institution.">
+        <Field label="First administrator’s email" error={form.formState.errors.adminEmail?.message} hint="An existing account becomes administrator right away. Anyone else gets an invitation by email.">
           {(p) => <Input {...p} type="email" {...form.register('adminEmail')} />}
         </Field>
         <div className="flex justify-end gap-2 pt-2">

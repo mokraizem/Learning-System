@@ -26,7 +26,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw err
       }
     },
-    staleTime: 60_000,
+    staleTime: 10_000,
+    // Pick up new memberships (for example a freshly created institution) without signing in again.
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
     retry: false,
   })
 
