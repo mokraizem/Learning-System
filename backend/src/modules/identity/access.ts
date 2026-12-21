@@ -46,6 +46,8 @@ export const Tenant = createParamDecorator((_: unknown, ctx: ExecutionContext) =
 })
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** Paths (below /institutions/:id) a staff member without a category may still use. */
+const PENDING_ALLOWED = /^(dashboard|members|invitations|billing)?(\/|$)/
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 /** Global guard: authentication → CSRF → platform / tenant authorization, in that order. */
@@ -116,6 +118,14 @@ export class AccessGuard implements CanActivate {
       }
       if (roles.length > 0 && !roles.includes(row.membership.role)) {
         throw new AppException(403, 'FORBIDDEN', 'You do not have permission to do this')
+      }
+      // Teachers and administrators see no courses or other content until the platform administrator has
+      // assigned their category. People management, billing and the dashboard stay open so they can still work.
+      if (row.membership.role !== 'student' && !row.membership.categoryId) {
+        const path = req.url.split('?')[0]!.replace(/^\/api\/v1\/institutions\/[^/]+\/?/, '')
+        if (!PENDING_ALLOWED.test(path)) {
+          throw new AppException(403, 'ROLE_PENDING', 'Your account is waiting for the platform administrator to assign your category. Courses and content appear once that is done.')
+        }
       }
       req.tenant = row
     }

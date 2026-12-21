@@ -18,13 +18,28 @@ export function useInstitution(): Membership {
   return ctx.membership
 }
 
+export const isPendingRole = (m: Membership) => m.role !== 'student' && !m.categoryId
+
+function PendingRole() {
+  return (
+    <div className="mx-auto mt-16 max-w-lg rounded-3xl border border-black/5 bg-white/70 p-8 text-center shadow-sm">
+      <h1 className="text-xl font-semibold text-slate-900">Waiting for your category</h1>
+      <p className="mt-3 text-sm text-slate-600">Your account is not assigned to a category yet. The platform administrator does that. Until then you cannot see courses, exams or other content. Your dashboard, members and billing pages still work.</p>
+    </div>
+  )
+}
+
 /** Resolves :institutionId against the caller's own memberships. The server re-checks every request. */
 export function InstitutionRoute({ children }: { children?: ReactNode }) {
   const { me } = useAuth()
   const match = useMatch('/i/:institutionId/*')
   const membership = me?.memberships.find((m) => m.institutionId === match?.params.institutionId)
+  const loc = useLocation()
   if (!membership) return <Navigate to="/" replace />
-  return <InstitutionContext.Provider value={{ membership }}>{children ?? <Outlet />}</InstitutionContext.Provider>
+  // Teachers and admins see no courses or content until the platform administrator assigns their category.
+  const pending = isPendingRole(membership)
+  const open = /^\/i\/[^/]+\/?(members|billing|settings)?\/?$/.test(loc.pathname)
+  return <InstitutionContext.Provider value={{ membership }}>{pending && !open ? <PendingRole /> : (children ?? <Outlet />)}</InstitutionContext.Provider>
 }
 
 export function RequireAuth() {
@@ -109,6 +124,11 @@ export function AppLayout() {
   const base = institutionId ? `/i/${institutionId}` : ''
   const institutionNav: NavItem[] = !current
     ? []
+    : isPendingRole(current)
+      ? [
+          { to: base, label: 'Dashboard', end: true },
+          ...(current.role === 'institution_admin' ? [{ to: `${base}/members`, label: 'Members' }, { to: `${base}/billing`, label: 'Billing' }, { to: `${base}/settings`, label: 'Settings' }] : []),
+        ]
     : current.role === 'institution_admin'
       ? [
           { to: base, label: 'Dashboard', end: true },

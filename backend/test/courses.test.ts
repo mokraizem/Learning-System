@@ -131,7 +131,7 @@ describe('courses', () => {
     const res = await w.adminOfB.post(`${b}/courses`, { title: 'Cross tenant', categoryId: cat })
     expect(res.json().error.code).toBe('INVALID_CATEGORY')
     expect((await w.adminOfB.get(`${b}/courses`)).json().data).toHaveLength(0)
-    expect((await w.adminOfB.get(`${b}/categories`)).json().data).toHaveLength(0)
+    expect((await w.adminOfB.get(`${b}/categories`)).json().data).toHaveLength(1) // only B's own default category, never A's
   })
 
   it('validates input, slugs and lesson rules', async () => {

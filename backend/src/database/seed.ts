@@ -72,6 +72,8 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
             { institutionId: institution.id, name: 'Business', slug: 'business' },
           ])
           .returning()
+        // The demo administrator needs a category, otherwise they would see no courses.
+        if (admin) await tx.update(institutionUser).set({ categoryId: cats[0]!.id }).where(and(eq(institutionUser.institutionId, institution.id), eq(institutionUser.userId, admin.id)))
         for (const c of SAMPLE_COURSES) {
           const [course] = await tx
             .insert(courses)

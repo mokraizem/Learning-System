@@ -20,13 +20,13 @@ async function world() {
   const A = await createInstitution(app, 'Alpha Academy')
   const B = await createInstitution(app, 'Beta College')
   const science = await createCategory(app, A.id, 'Science')
-  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) => {
+  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string | null) => {
     const u = await createUser(app, email)
     await addMember(app, inst.id, u.id, role, categoryId)
   }
   await mk('admin@a.dev', A, 'institution_admin')
   await mk('teacher@a.dev', A, 'instructor', science.id)
-  await mk('teacher2@a.dev', A, 'instructor')
+  await mk('teacher2@a.dev', A, 'instructor', null)
   await mk('s1@a.dev', A, 'student')
   await mk('s2@a.dev', A, 'student')
   await mk('s3@a.dev', A, 'student') // never enrols
@@ -286,14 +286,31 @@ describe('teacher categories', () => {
     expect((await w.admin.post(`${c.base}/courses/${c.id}/exams`, { title: 'Admin exam' })).statusCode).toBe(201)
   })
 
-  it('needs an assigned category before a teacher can author', async () => {
+  it('shows a teacher or admin without a category nothing until the super admin assigns one', async () => {
     const w = await world()
     const c = await course(w)
-    // teacher2 has no category and cannot even manage this course, so use an admin-assigned course.
     await w.admin.patch(`${c.base}/courses/${c.id}`, { instructorId: (await w.teacher2.get('/auth/me')).json().user.id })
-    const res = await w.teacher2.post(`${c.base}/courses/${c.id}/exams`, { title: 'Quiz' })
-    expect(res.statusCode).toBe(403)
-    expect(res.json().error.code).toBe('CATEGORY_REQUIRED')
+    // teacher2 has no category: every content endpoint is closed, but the dashboard and people pages still work.
+    for (const url of [`${c.base}/courses`, `${c.base}/courses/${c.id}`, `${c.base}/courses/${c.id}/exams`, `${c.base}/categories`, `${c.base}/analytics`]) {
+      const res = await w.teacher2.get(url)
+      expect(res.statusCode, url).toBe(403)
+      expect(res.json().error.code).toBe('ROLE_PENDING')
+    }
+    expect((await w.teacher2.post(`${c.base}/courses/${c.id}/exams`, { title: 'Quiz' })).json().error.code).toBe('ROLE_PENDING')
+    expect((await w.teacher2.get(`${c.base}/dashboard`)).statusCode).toBe(200)
+    // An administrator without a category is held back the same way.
+    const adminNoCat = await createUser(app, 'nocat@a.dev')
+    await addMember(app, w.A.id, adminNoCat.id, 'institution_admin', null)
+    const nc = await loggedIn(app, 'nocat@a.dev')
+    expect((await nc.get(`${c.base}/courses`)).json().error.code).toBe('ROLE_PENDING')
+    expect((await nc.get(`${c.base}/members`)).statusCode).toBe(200)
+    // Once the super admin assigns a category, the courses appear.
+    await createUser(app, 'root@platform.dev', { superAdmin: true })
+    const root = await loggedIn(app, 'root@platform.dev')
+    expect((await root.patch(`/platform/institutions/${w.A.id}/members/${adminNoCat.id}`, { categoryId: w.science.id })).statusCode).toBe(200)
+    expect((await nc.get(`${c.base}/courses`)).statusCode).toBe(200)
+    // Students are not affected.
+    expect((await w.s1.get(`${c.base}/courses`)).statusCode).toBe(200)
   })
 
   it('lets only the super admin set a teacher category, and rejects other institutions categories', async () => {

@@ -1,5 +1,5 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
-import { sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { LightMyRequestResponse } from 'fastify'
 import type { Redis } from 'ioredis'
 import { createApp } from '../src/app.factory.js'
@@ -94,8 +94,15 @@ export async function createInstitution(app: NestFastifyApplication, name: strin
   return row!
 }
 
-export async function addMember(app: NestFastifyApplication, institutionId: string, userId: string, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) {
-  await app.get<Database>(DB).insert(institutionUser).values({ institutionId, userId, role, categoryId })
+/** Staff get a default "General" category unless one is given. Pass null to leave them without any category. */
+export async function addMember(app: NestFastifyApplication, institutionId: string, userId: string, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string | null) {
+  const db = app.get<Database>(DB)
+  let cat = categoryId
+  if (cat === undefined && role !== 'student') {
+    const [existing] = await db.select().from(categories).where(and(eq(categories.institutionId, institutionId), eq(categories.slug, 'general'))).limit(1)
+    cat = existing?.id ?? (await createCategory(app, institutionId, 'General')).id
+  }
+  await db.insert(institutionUser).values({ institutionId, userId, role, categoryId: cat ?? null })
 }
 
 export async function createCategory(app: NestFastifyApplication, institutionId: string, name: string) {
