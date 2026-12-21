@@ -41,3 +41,14 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   }
   return parsed.data
 }
+
+/** Things that are legal but wrong for a real production deployment. Logged at startup, never fatal. */
+export function productionWarnings(env: Env): string[] {
+  if (env.NODE_ENV !== 'production') return []
+  const out: string[] = []
+  if (!/^https:\/\//.test(env.APP_URL)) out.push(`APP_URL is "${env.APP_URL}". Emails will contain broken links. Set it to your public https:// address.`)
+  if (!env.SMTP_URL) out.push('SMTP_URL is not set. Invitation, verification and password-reset emails are only written to the log, so nobody receives them.')
+  if (env.SEED_DEMO_DATA) out.push('SEED_DEMO_DATA is true. Accounts with publicly documented passwords exist. Switch it off and change those passwords before real users sign up.')
+  if (!env.MIGRATE_ON_BOOT) out.push('MIGRATE_ON_BOOT is false. Run the migrations yourself before deploying a new version.')
+  return out
+}

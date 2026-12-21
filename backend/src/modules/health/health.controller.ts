@@ -20,6 +20,13 @@ export class HealthController {
     @Inject(REDIS) private readonly redis: Redis,
   ) {}
 
+  /** Liveness: the process is up. Does not touch the database or Redis, so a slow dependency can't make a restart loop. */
+  @Public()
+  @Get('live')
+  live() {
+    return { status: 'ok' as const }
+  }
+
   @Public()
   @Get()
   @ApiOkResponse({ description: 'All dependencies are reachable' })

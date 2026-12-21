@@ -41,8 +41,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return reply.status(status).send({ error: { code, message, ...(obj.details ? { details: obj.details } : {}) } })
     }
 
-    this.logger.error(exception instanceof Error ? (exception.stack ?? exception.message) : String(exception))
-    return reply.status(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong' } })
+    // Errors raised by Fastify and its plugins (rate limit, oversized body, malformed JSON) carry their own status.
+    const status = (exception as { statusCode?: unknown } | null)?.statusCode
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      const message = exception instanceof Error ? exception.message : 'The request could not be processed'
+      return reply.status(status).send({ error: { code: DEFAULT_CODES[status] ?? 'BAD_REQUEST', message: status === 429 ? 'Too many requests. Please wait a moment and try again.' : message } })
+    }
+
+    this.logger.error(`[${reply.request.id}] ${exception instanceof Error ? (exception.stack ?? exception.message) : String(exception)}`)
+    // The id lets support find this exact failure in the logs.
+    return reply.status(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Something went wrong', requestId: reply.request.id } })
   }
 }
 

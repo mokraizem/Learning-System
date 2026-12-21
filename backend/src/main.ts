@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common'
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger'
 import { createApp } from './app.factory.js'
-import { loadEnv } from './config/env.js'
+import { loadEnv, productionWarnings } from './config/env.js'
 import { runMigrations } from './database/migrate.js'
 import { seedDemoData } from './database/seed.js'
 
@@ -19,6 +19,7 @@ async function bootstrap() {
     logger.warn('SEED_DEMO_DATA=true: demo accounts with publicly documented passwords exist. Do not use with real users.')
   }
 
+  for (const w of productionWarnings(env)) logger.warn(w)
   const app = await createApp()
 
   if (env.NODE_ENV !== 'production') {
