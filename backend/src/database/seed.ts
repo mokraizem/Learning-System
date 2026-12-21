@@ -3,7 +3,7 @@ import { drizzle } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { PasswordService } from '../common/security.js'
 import type { Env } from '../config/env.js'
-import { categories, courses, enrollments, institutions, institutionUser, lessonProgress, lessons, sections, users } from './schema/index.js'
+import { assignments, categories, courses, enrollments, examOptions, examQuestions, exams, institutions, institutionUser, lessonProgress, lessons, sections, users } from './schema/index.js'
 
 /**
  * Local/demo credentials. They are for development and demonstrations ONLY and are listed in the README.
@@ -98,6 +98,18 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
         // Sample learning data: the demo student is enrolled in the first course with two lessons done.
         const [student] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = 'student@student.com'`).limit(1)
         const [first] = await tx.select({ id: courses.id }).from(courses).where(and(eq(courses.institutionId, institution.id), eq(courses.slug, SAMPLE_COURSES[0]!.slug))).limit(1)
+        if (first) {
+          const [exam] = await tx.insert(exams).values({ institutionId: institution.id, courseId: first.id, title: 'Web basics quiz', description: 'Check what you learned about how the web works.', status: 'published', passScore: 60, maxAttempts: 3, timeLimitMinutes: 15 }).returning()
+          for (const [qi, q] of SAMPLE_QUESTIONS.entries()) {
+            const [question] = await tx.insert(examQuestions).values({ institutionId: institution.id, examId: exam!.id, type: q.type, prompt: q.prompt, points: q.points, position: qi + 1 }).returning()
+            await tx.insert(examOptions).values(q.options.map((o, oi) => ({ institutionId: institution.id, questionId: question!.id, text: o.text, isCorrect: o.ok, position: oi + 1 })))
+          }
+          await tx.insert(assignments).values({
+            institutionId: institution.id, courseId: first.id, title: 'Build your first page', status: 'published', maxPoints: 100,
+            instructions: 'Create a simple HTML page about a topic you like. Submit a short description of it, or a link to where it is hosted.',
+            dueAt: new Date(Date.now() + 14 * 86_400_000),
+          })
+        }
         if (student && first) {
           await tx.insert(enrollments).values({ institutionId: institution.id, courseId: first.id, userId: student.id }).onConflictDoNothing()
           const done = await tx.select({ id: lessons.id }).from(lessons).where(eq(lessons.courseId, first.id)).orderBy(lessons.position).limit(2)
@@ -164,4 +176,10 @@ const SAMPLE_COURSES = [
     description: 'This draft shows how unpublished courses are hidden from students.',
     sections: [{ title: 'Getting started', lessons: [{ title: 'What is data?', minutes: 8, content: 'Draft content.' }] }],
   },
+]
+
+const SAMPLE_QUESTIONS = [
+  { type: 'single' as const, prompt: 'Which language describes the structure of a web page?', points: 2, options: [{ text: 'HTML', ok: true }, { text: 'CSS', ok: false }, { text: 'SQL', ok: false }] },
+  { type: 'multiple' as const, prompt: 'Which of these are web browsers?', points: 2, options: [{ text: 'Firefox', ok: true }, { text: 'Safari', ok: true }, { text: 'Postgres', ok: false }] },
+  { type: 'true_false' as const, prompt: 'CSS is used to style web pages.', points: 1, options: [{ text: 'True', ok: true }, { text: 'False', ok: false }] },
 ]

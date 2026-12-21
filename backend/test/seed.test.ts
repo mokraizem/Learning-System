@@ -80,5 +80,8 @@ describe('demo seeder', () => {
     const mine = (await student.get(`/institutions/${inst}/my/enrollments`)).json().data
     expect(mine).toHaveLength(1)
     expect(mine[0]).toMatchObject({ title: 'Web Development Fundamentals', percent: 50 })
+    const courseId = mine[0].courseId
+    expect((await student.get(`/institutions/${inst}/courses/${courseId}/exams`)).json().data[0]).toMatchObject({ title: 'Web basics quiz', questionCount: 3 })
+    expect((await student.get(`/institutions/${inst}/courses/${courseId}/assignments`)).json().data).toHaveLength(1)
   })
 })
