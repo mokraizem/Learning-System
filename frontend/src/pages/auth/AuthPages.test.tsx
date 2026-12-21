@@ -7,7 +7,7 @@ import { RequireAuth, RequireSuperAdmin } from '../../components/AppLayout'
 import { ToastProvider } from '../../components/ui'
 import { api, ApiError, type Me } from '../../lib/api'
 import { AuthProvider, safeRedirect } from '../../lib/auth'
-import { LoginPage } from './AuthPages'
+import { checkSignInType, LoginPage } from './AuthPages'
 
 function renderAt(path: string, me: Me | null) {
   vi.spyOn(api, 'get').mockImplementation(async (url: string) => {
@@ -88,5 +88,47 @@ describe('auth', () => {
     expect(safeRedirect('//evil.example')).toBe('/')
     expect(safeRedirect('/\\evil.example')).toBe('/')
     expect(safeRedirect(null)).toBe('/')
+  })
+
+  describe('sign-in type', () => {
+    const me = (isSuperAdmin: boolean, roles: string[]) =>
+      ({ user: { id: 'u', name: 'T', email: 't@t.dev', emailVerified: true, isSuperAdmin }, memberships: roles.map((role) => ({ role })) }) as unknown as Me
+
+    it('lets platform admins sign in without choosing', () => {
+      expect(checkSignInType(me(true, []), null)).toBeNull()
+      expect(checkSignInType(me(true, []), 'student')).toBeNull()
+    })
+    it('requires everyone else to choose', () => {
+      expect(checkSignInType(me(false, ['student']), null)).toMatch(/choose/i)
+      expect(checkSignInType(me(false, ['institution_admin']), null)).toMatch(/choose/i)
+    })
+    it('accepts a matching choice', () => {
+      expect(checkSignInType(me(false, ['student']), 'student')).toBeNull()
+      expect(checkSignInType(me(false, ['instructor']), 'teacher')).toBeNull()
+      expect(checkSignInType(me(false, ['institution_admin']), 'teacher')).toBeNull()
+      expect(checkSignInType(me(false, ['student', 'instructor']), 'student')).toBeNull()
+    })
+    it('rejects a mismatched choice', () => {
+      expect(checkSignInType(me(false, ['student']), 'teacher')).toMatch(/isn’t a teacher/)
+      expect(checkSignInType(me(false, ['institution_admin']), 'student')).toMatch(/isn’t a student/)
+    })
+    it('does not block accounts that have not joined an institution', () => {
+      expect(checkSignInType(me(false, []), null)).toBeNull()
+    })
+  })
+
+  it('lets you pick and clear the sign-in type', async () => {
+    renderAt('/login', null)
+    await screen.findByText('Sign in to your account')
+    const student = screen.getByRole('radio', { name: /Student/ })
+    const teacher = screen.getByRole('radio', { name: /Teacher/ })
+    expect(student).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(teacher)
+    expect(teacher).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(student)
+    expect(student).toHaveAttribute('aria-checked', 'true')
+    expect(teacher).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(student)
+    expect(student).toHaveAttribute('aria-checked', 'false')
   })
 })

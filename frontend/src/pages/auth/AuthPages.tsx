@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { z } from 'zod'
 import { Button, Card, Field, FormError, Input, Loading, useToast } from '../../components/ui'
-import { api, errorMessage, roleLabel, type Role } from '../../lib/api'
+import { api, errorMessage, roleLabel, type Me, type Role } from '../../lib/api'
 import { safeRedirect, useAuth } from '../../lib/auth'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
@@ -56,12 +56,84 @@ const newPassword = z.string().min(10, 'Use at least 10 characters').max(128)
 
 const loginSchema = z.object({ email: emailField, password: z.string().min(1, 'Enter your password') })
 
+export type SignInAs = 'student' | 'teacher'
+
+/** Rejects a sign-in whose account type doesn't match what the person picked. Platform admins skip the choice. */
+export function checkSignInType(me: Me, choice: SignInAs | null): string | null {
+  if (me.user.isSuperAdmin) return null
+  const roles = me.memberships.map((m) => m.role)
+  if (roles.length === 0) return null // brand-new account that hasn't joined an institution yet
+  if (!choice) return 'Please choose whether you are signing in as a student or a teacher.'
+  if (choice === 'student' && !roles.includes('student')) return 'This isn’t a student account. Choose “Teacher / Admin” instead.'
+  if (choice === 'teacher' && !roles.some((r) => r === 'instructor' || r === 'institution_admin')) return 'This isn’t a teacher or administrator account. Choose “Student” instead.'
+  return null
+}
+
+const OPTIONS: { value: SignInAs; title: string; sub: string; icon: ReactNode }[] = [
+  {
+    value: 'student',
+    title: 'Student',
+    sub: 'Learn and track progress',
+    icon: (
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2 9l10-5 10 5-10 5-10-5Z" /><path d="M6 11.5V16c0 1.2 2.7 3 6 3s6-1.8 6-3v-4.5" /><path d="M22 9v6" />
+      </svg>
+    ),
+  },
+  {
+    value: 'teacher',
+    title: 'Teacher / Admin',
+    sub: 'Teach and manage courses',
+    icon: (
+      <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /><path d="M7 9h6M7 12h3" />
+      </svg>
+    ),
+  },
+]
+
+function RoleChoice({ value, onChange }: { value: SignInAs | null; onChange: (v: SignInAs | null) => void }) {
+  const index = OPTIONS.findIndex((o) => o.value === value)
+  return (
+    <div>
+      <p id="signin-as-label" className="mb-2 text-sm font-medium text-slate-700">I’m signing in as</p>
+      <div role="radiogroup" aria-labelledby="signin-as-label" className="relative grid grid-cols-2 gap-1.5 rounded-[22px] bg-black/[0.06] p-1.5">
+        {/* Sliding highlight */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1.5 left-1.5 w-[calc(50%-9px)] rounded-2xl bg-white shadow-[0_6px_20px_rgb(0_113_227/0.22)] ring-1 ring-primary-500/40 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={{ transform: `translateX(${index === 1 ? 'calc(100% + 6px)' : '0'})`, opacity: index === -1 ? 0 : 1, scale: index === -1 ? '0.9' : '1' }}
+        />
+        {OPTIONS.map((o) => {
+          const on = o.value === value
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(on ? null : o.value)}
+              className="relative z-10 flex flex-col items-center gap-1 rounded-2xl px-3 py-3.5 text-center outline-none transition duration-300 focus-visible:ring-2 focus-visible:ring-primary-500 active:scale-[0.97]"
+            >
+              <span className={`grid size-10 place-items-center rounded-full transition duration-500 ${on ? 'btn-primary text-white' : 'bg-white/70 text-slate-500'}`}>{o.icon}</span>
+              <span className={`text-sm font-semibold transition-colors ${on ? 'text-navy-900' : 'text-slate-700'}`}>{o.title}</span>
+              <span className="text-[11px] leading-tight text-slate-500">{o.sub}</span>
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-2 text-center text-xs text-slate-500">Platform administrators can skip this step.</p>
+    </div>
+  )
+}
+
 export function LoginPage() {
   const { me, login } = useAuth()
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const redirect = safeRedirect(params.get('redirect'))
   const [serverError, setServerError] = useState<string | null>(null)
+  const [choice, setChoice] = useState<SignInAs | null>(null)
   const form = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema), defaultValues: { email: '', password: '' } })
 
   if (me) return <Navigate to={redirect} replace />
@@ -74,7 +146,7 @@ export function LoginPage() {
         onSubmit={form.handleSubmit(async (v) => {
           setServerError(null)
           try {
-            await login(v.email, v.password)
+            await login(v.email, v.password, (me) => checkSignInType(me, choice))
             navigate(redirect, { replace: true })
           } catch (e) {
             setServerError(errorMessage(e))
@@ -82,6 +154,7 @@ export function LoginPage() {
         })}
       >
         <FormError message={serverError} />
+        <RoleChoice value={choice} onChange={(v) => { setChoice(v); setServerError(null) }} />
         <Field label="Email" error={form.formState.errors.email?.message}>
           {(p) => <Input {...p} type="email" autoComplete="email" {...form.register('email')} />}
         </Field>

@@ -60,7 +60,7 @@ npm test && npm run lint && npm run typecheck && npm run build
 
 ## Demo accounts
 
-Created by `npm run db:seed` (in `backend/`) or by starting the backend with `SEED_DEMO_DATA=true`. Seeding is idempotent and **refuses to run when `NODE_ENV=production` unless `SEED_DEMO_DATA=true` is set explicitly**. These are demo passwords: never use them anywhere real.
+On the sign-in page, choose **Student** or **Teacher / Admin** (the platform super admin can leave it empty). Created by `npm run db:seed` (in `backend/`) or by starting the backend with `SEED_DEMO_DATA=true`. Seeding is idempotent and **refuses to run when `NODE_ENV=production` unless `SEED_DEMO_DATA=true` is set explicitly**. These are demo passwords: never use them anywhere real.
 
 | Role | Email | Password |
 |------|-------|----------|

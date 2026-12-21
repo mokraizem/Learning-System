@@ -5,7 +5,8 @@ import { api, ApiError, type Me } from './api'
 interface AuthState {
   me: Me | null
   isLoading: boolean
-  login: (email: string, password: string) => Promise<Me>
+  /** `check` runs on the signed-in user before the session is kept; return a message to reject the sign-in. */
+  login: (email: string, password: string, check?: (me: Me) => string | null) => Promise<Me>
   register: (input: { name: string; email: string; password: string }) => Promise<Me>
   logout: () => Promise<void>
   refresh: () => Promise<void>
@@ -30,7 +31,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
 
   const loginM = useMutation({
-    mutationFn: async (v: { email: string; password: string }) => (await api.post<Me>('/auth/login', v)).data,
+    mutationFn: async (v: { email: string; password: string; check?: (me: Me) => string | null }) => {
+      const me = (await api.post<Me>('/auth/login', { email: v.email, password: v.password })).data
+      const problem = v.check?.(me) ?? null
+      if (problem) {
+        // Wrong sign-in type: end the session we just opened so nothing stays signed in.
+        await api.post('/auth/logout').catch(() => undefined)
+        throw new ApiError(403, 'ROLE_MISMATCH', problem)
+      }
+      return me
+    },
     onSuccess: (me) => qc.setQueryData(['me'], me),
   })
   const registerM = useMutation({
@@ -52,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       me: query.data ?? null,
       isLoading: query.isPending,
-      login: (email, password) => loginM.mutateAsync({ email, password }),
+      login: (email, password, check) => loginM.mutateAsync({ email, password, check }),
       register: (input) => registerM.mutateAsync(input),
       logout: () => logoutM.mutateAsync(),
       refresh: async () => {
