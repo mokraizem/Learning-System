@@ -3,6 +3,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom'
 import { api, errorMessage, roleLabel, type Membership } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { Aurora, LiveStatus } from './fx'
 import { Button, Loading, Select, useToast } from './ui'
 
 interface InstitutionCtx {
@@ -55,8 +56,8 @@ interface NavItem {
 }
 
 const linkCls = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center rounded-xl px-3 py-2 text-sm font-medium transition ${
-    isActive ? 'bg-primary-600 text-white shadow-sm' : 'text-slate-700 hover:bg-black/5'
+  `flex items-center rounded-2xl px-3.5 py-2.5 text-sm font-medium transition duration-300 ${
+    isActive ? 'btn-primary text-white' : 'text-slate-700 hover:translate-x-0.5 hover:bg-white/70'
   }`
 
 function NavSection({ title, items, onNavigate }: { title: string; items: NavItem[]; onNavigate: () => void }) {
@@ -80,6 +81,7 @@ export function AppLayout() {
   const { me, logout } = useAuth()
   const toast = useToast()
   const navigate = useNavigate()
+  const loc = useLocation()
   const match = useMatch('/i/:institutionId/*')
   const [menuOpen, setMenuOpen] = useState(false)
   const resend = useMutation({
@@ -135,16 +137,17 @@ export function AppLayout() {
 
   return (
     <div className="min-h-screen md:flex">
-      <aside className="hidden w-64 shrink-0 border-r border-black/5 bg-white/70 backdrop-blur-xl md:block">{sidebar}</aside>
+      <Aurora calm parallax />
+      <aside className="hidden w-72 shrink-0 p-3 md:block"><div className="glass sticky top-3 h-[calc(100vh-1.5rem)] overflow-hidden rounded-[28px]">{sidebar}</div></aside>
       {menuOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={close} aria-hidden="true" />
-          <aside className="absolute inset-y-0 left-0 w-64 bg-white/90 shadow-xl backdrop-blur-xl">{sidebar}</aside>
+          <aside className="glass absolute inset-y-2 left-2 w-64 overflow-hidden rounded-3xl">{sidebar}</aside>
         </div>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-black/5 bg-white/70 px-4 py-3 backdrop-blur-xl sm:px-6">
+        <header className="glass sticky top-3 z-30 mx-3 mt-3 flex items-center gap-3 rounded-full px-4 py-2.5 md:mx-0 md:mr-3 sm:px-6">
           <button
             type="button"
             className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 md:hidden"
@@ -158,7 +161,7 @@ export function AppLayout() {
           </button>
 
           {me.memberships.length > 0 && (
-            <div className="w-56 max-w-[45vw]">
+            <div className="w-72 max-w-[45vw]">
               <label htmlFor="institution-switcher" className="sr-only">
                 Institution
               </label>
@@ -175,6 +178,7 @@ export function AppLayout() {
           )}
 
           <div className="ml-auto flex items-center gap-3">
+            <LiveStatus />
             <div className="hidden text-right sm:block">
               <p className="text-sm font-medium text-slate-900">{me.user.name}</p>
               <p className="text-xs text-slate-500">{me.user.isSuperAdmin ? 'Platform administrator' : current ? roleLabel[current.role] : me.user.email}</p>
@@ -195,7 +199,9 @@ export function AppLayout() {
         )}
 
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
-          <Outlet />
+          <div key={loc.pathname} className="page-in">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

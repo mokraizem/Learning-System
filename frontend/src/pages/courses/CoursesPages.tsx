@@ -35,8 +35,8 @@ interface RosterRow { userId: string; name: string; email: string; status: strin
 
 function ProgressBar({ value }: { value: number }) {
   return (
-    <div role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="Course progress" className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
-      <div className="h-full rounded-full bg-primary-600 transition-all" style={{ width: `${value}%` }} />
+    <div role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label="Course progress" className="h-2 w-full overflow-hidden rounded-full bg-black/5">
+      <div className="progress-fill h-full rounded-full transition-[width] duration-1000 ease-out" style={{ width: `${value}%` }} />
     </div>
   )
 }
@@ -78,11 +78,11 @@ export function MyLearningPage() {
       {q.isPending ? <Loading /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} /> : q.data.length === 0 ? (
         <Card><EmptyState title="You haven’t enrolled in any course yet" action={<Link to={`/i/${inst.institutionId}/courses`} className="text-sm font-medium text-primary-600 hover:underline">Browse courses</Link>} /></Card>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {q.data.map((c) => (
             <li key={c.courseId}>
               <Link to={`/i/${inst.institutionId}/courses/${c.courseId}`} className="block rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                <Card className="p-5 transition hover:border-primary-300 hover:shadow-md">
+                <Card interactive className="p-5">
                   <div className="flex items-center gap-2"><h2 className="text-base font-semibold text-slate-900">{c.title}</h2>{c.status === 'completed' && <Badge tone="green">Completed</Badge>}</div>
                   <p className="mt-1 line-clamp-2 text-sm text-slate-600">{c.summary}</p>
                   <div className="mt-4"><ProgressBar value={c.percent} /><p className="mt-1 text-xs text-slate-500">{c.percent}% complete · {c.totalLessons} lessons</p></div>
@@ -260,11 +260,11 @@ export function CoursesPage() {
         </Card>
       ) : (
         <>
-          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {q.data.data.map((c) => (
               <li key={c.id}>
                 <Link to={`/i/${id}/courses/${c.id}`} className="block h-full rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500">
-                  <Card className="h-full p-5 transition hover:border-primary-300 hover:shadow-md">
+                  <Card interactive className="h-full p-5">
                     <div className="flex flex-wrap items-center gap-2">
                       {staff && <Badge tone={statusTone[c.status]}>{c.status}</Badge>}
                       <Badge tone="blue">{levelLabel[c.level]}</Badge>

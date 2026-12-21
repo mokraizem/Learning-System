@@ -1,3 +1,4 @@
+import { Aurora } from '../../components/fx'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -10,14 +11,39 @@ import { safeRedirect, useAuth } from '../../lib/auth'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="mb-8 text-center">
-          <p className="text-lg font-semibold tracking-tight text-slate-500">EduSphere</p>
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-navy-900">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-slate-600">{subtitle}</p>}
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-10 lg:justify-between lg:px-16">
+      <Aurora parallax />
+
+      {/* Hero, large screens only */}
+      <section className="hidden max-w-xl lg:block" aria-hidden="true">
+        <p className="reveal text-xl font-semibold tracking-tight text-slate-700">EduSphere</p>
+        <h2 className="reveal mt-6 text-7xl font-semibold leading-[1.02] tracking-tight text-navy-900" style={{ animationDelay: '0.08s' }}>
+          Learn without <span className="text-gradient">limits.</span>
+        </h2>
+        <p className="reveal mt-6 max-w-md text-xl text-slate-600" style={{ animationDelay: '0.16s' }}>
+          One beautiful place for courses, progress and certificates, for every institution you belong to.
+        </p>
+        <div className="relative mt-14 h-44">
+          {[
+            { t: 'Courses & lessons', d: 'Build and publish in minutes', x: '0%', y: '0%', r: '-4deg', delay: '0s' },
+            { t: 'Live progress', d: 'Watch learning happen', x: '34%', y: '38%', r: '3deg', delay: '-2s' },
+            { t: 'Private by design', d: 'Every institution isolated', x: '8%', y: '78%', r: '-2deg', delay: '-4s' },
+          ].map((c) => (
+            <div key={c.t} className="glass float absolute rounded-3xl px-5 py-4" style={{ left: c.x, top: c.y, ['--r' as string]: c.r, animationDelay: c.delay }}>
+              <p className="text-sm font-semibold text-slate-900">{c.t}</p>
+              <p className="text-xs text-slate-500">{c.d}</p>
+            </div>
+          ))}
         </div>
-        <Card className="p-8">{children}</Card>
+      </section>
+
+      <div className="w-full max-w-md">
+        <div className="reveal mb-6 text-center lg:text-left">
+          <p className="text-lg font-semibold tracking-tight text-slate-600 lg:hidden">EduSphere</p>
+          <h1 className="mt-3 text-4xl font-semibold tracking-tight text-navy-900 lg:mt-0">{title}</h1>
+          {subtitle && <p className="mt-2 text-sm text-slate-600">{subtitle}</p>}
+        </div>
+        <Card className="reveal p-8" >{children}</Card>
       </div>
     </main>
   )

@@ -1,3 +1,4 @@
+import { CountUp, spotlight } from './fx'
 import {
   createContext,
   forwardRef,
@@ -20,8 +21,8 @@ const cx = (...c: (string | false | undefined)[]) => c.filter(Boolean).join(' ')
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost'
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary-600 text-white hover:bg-primary-700 active:scale-[0.98] focus-visible:outline-primary-600',
-  secondary: 'bg-black/5 text-slate-900 hover:bg-black/10 active:scale-[0.98] focus-visible:outline-primary-600',
+  primary: 'btn-primary text-white active:scale-[0.97] focus-visible:outline-primary-600',
+  secondary: 'bg-white/70 text-slate-900 ring-1 ring-black/5 backdrop-blur hover:bg-white active:scale-[0.97] focus-visible:outline-primary-600',
   danger: 'bg-red-600 text-white hover:bg-red-700 focus-visible:outline-red-600',
   ghost: 'text-primary-600 hover:bg-primary-50 focus-visible:outline-primary-600',
 }
@@ -41,7 +42,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
+        'inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60',
         variants[variant],
         className,
       )}
@@ -64,7 +65,7 @@ export function Spinner({ className = 'size-5' }: { className?: string }) {
 /* ------------------------------------------------------------------- forms */
 
 const inputCls =
-  'block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-inset ring-black/10 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-600 disabled:bg-slate-50 aria-[invalid=true]:ring-red-500'
+  'block w-full rounded-xl border-0 bg-white/80 px-3.5 py-2.5 text-sm text-slate-900 ring-1 ring-inset ring-black/10 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-inset focus:ring-primary-600 disabled:bg-slate-50 aria-[invalid=true]:ring-red-500'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} {...rest} className={cx(inputCls, className)} />
@@ -117,15 +118,19 @@ export function FormError({ message }: { message?: string | null }) {
 
 /* ---------------------------------------------------------------- surfaces */
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('rounded-2xl bg-white shadow-card ring-1 ring-black/5', className)}>{children}</div>
+export function Card({ children, className, interactive }: { children: ReactNode; className?: string; interactive?: boolean }) {
+  return (
+    <div onPointerMove={spotlight} className={cx('glass spot rounded-3xl', interactive && 'lift', className)}>
+      {children}
+    </div>
+  )
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <div className="reveal mb-8 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight text-navy-900">{title}</h1>
+        <h1 className="text-4xl font-semibold tracking-tight text-navy-900">{title}</h1>
         {description && <p className="mt-1 text-sm text-slate-600">{description}</p>}
       </div>
       {actions && <div className="flex gap-2">{actions}</div>}
@@ -135,9 +140,9 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 export function StatCard({ label, value, hint }: { label: string; value: number | string; hint?: string }) {
   return (
-    <Card className="p-5">
+    <Card interactive className="p-5">
       <p className="text-sm font-medium text-slate-500">{label}</p>
-      <p className="mt-2 text-3xl font-semibold tracking-tight text-navy-900">{value}</p>
+      <p className="mt-2 text-4xl font-semibold tracking-tight text-navy-900 tabular-nums"><CountUp value={value} /></p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </Card>
   )
@@ -252,7 +257,7 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
       aria-labelledby="modal-title"
-      className="m-auto w-full max-w-md rounded-3xl p-0 shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-sm"
+      className="m-auto w-full max-w-md glass reveal rounded-3xl p-0 shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-md"
     >
       {open && (
         <div className="p-6">

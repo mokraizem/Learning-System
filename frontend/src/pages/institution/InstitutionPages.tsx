@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useInstitution } from '../../components/AppLayout'
+import { HeroHeader, LiveBadge } from '../../components/fx'
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, formatDate, formatDateTime, Input, Loading,
   Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Td, Th, useDebounced, useToast,
@@ -27,8 +28,10 @@ interface MemberDashboard {
 
 export function InstitutionDashboardPage() {
   const inst = useInstitution()
+  const { me } = useAuth()
   const q = useQuery({
     queryKey: ['inst', inst.institutionId, 'dashboard'],
+    refetchInterval: 15_000,
     queryFn: async () => (await api.get<AdminDashboard | MemberDashboard>(`/institutions/${inst.institutionId}/dashboard`)).data,
   })
   if (q.isPending) return <Loading />
@@ -38,8 +41,8 @@ export function InstitutionDashboardPage() {
   if (d.role === 'institution_admin') {
     return (
       <>
-        <PageHeader title={inst.name} description="Overview of your institution." />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <HeroHeader name={me?.user.name ?? 'there'} subtitle={`Here’s what’s happening at ${inst.name}.`} actions={<LiveBadge updatedAt={q.dataUpdatedAt} />} />
+        <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard label="Students" value={d.counts.students} />
           <StatCard label="Instructors" value={d.counts.instructors} />
           <StatCard label="Administrators" value={d.counts.admins} />
@@ -55,7 +58,7 @@ export function InstitutionDashboardPage() {
 
   return (
     <>
-      <PageHeader title={inst.name} description={`Your ${roleLabel[d.role].toLowerCase()} workspace${d.joinedAt ? ` · member since ${formatDate(d.joinedAt)}` : ''}.`} />
+      <HeroHeader name={me?.user.name ?? 'there'} subtitle={`Your ${roleLabel[d.role].toLowerCase()} workspace at ${inst.name}${d.joinedAt ? ` · member since ${formatDate(d.joinedAt)}` : ''}.`} />
       <Card>
         <EmptyState
           title={d.role === 'instructor' ? 'Manage your courses' : 'Continue learning'}

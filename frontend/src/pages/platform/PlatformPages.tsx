@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { z } from 'zod'
+import { HeroHeader, LiveBadge, timeAgo, useNow } from '../../components/fx'
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, formatDate, formatDateTime, Input, Loading,
   Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Td, Th, useDebounced, useToast,
@@ -22,14 +23,15 @@ export const humanize = (action: string) => {
 }
 
 export function ActivityList({ items }: { items: AuditItem[] }) {
+  const now = useNow(15_000)
   if (items.length === 0) return <EmptyState title="No activity yet" description="Actions taken on the platform will show up here." />
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-black/5">
       {items.map((a) => (
         <li key={a.id} className="flex items-center justify-between gap-4 px-5 py-3 text-sm">
           <span className="text-slate-800">{humanize(a.action)}</span>
-          <time className="shrink-0 text-xs text-slate-500" dateTime={a.createdAt}>
-            {formatDateTime(a.createdAt)}
+          <time className="shrink-0 text-xs text-slate-500" dateTime={a.createdAt} title={formatDateTime(a.createdAt)}>
+            {timeAgo(a.createdAt, now)}
           </time>
         </li>
       ))}
@@ -47,14 +49,15 @@ interface PlatformDashboard {
 }
 
 export function PlatformDashboardPage() {
-  const q = useQuery({ queryKey: ['platform', 'dashboard'], queryFn: async () => (await api.get<PlatformDashboard>('/platform/dashboard')).data })
+  const { me } = useAuth()
+  const q = useQuery({ queryKey: ['platform', 'dashboard'], refetchInterval: 15_000, queryFn: async () => (await api.get<PlatformDashboard>('/platform/dashboard')).data })
   if (q.isPending) return <Loading />
   if (q.isError) return <ErrorState message={errorMessage(q.error)} onRetry={() => q.refetch()} />
   const d = q.data
   return (
     <>
-      <PageHeader title="Platform overview" description="Institutions and people across the whole platform." />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <HeroHeader name={me?.user.name ?? 'there'} subtitle="Institutions and people across the whole platform." actions={<LiveBadge updatedAt={q.dataUpdatedAt} />} />
+      <div className="stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard label="Institutions" value={d.institutions.total} />
         <StatCard label="Active institutions" value={d.institutions.active} />
         <StatCard label="Suspended institutions" value={d.institutions.suspended} />
@@ -68,11 +71,12 @@ export function PlatformDashboardPage() {
           <div className="mt-4 h-64" role="img" aria-label="Bar chart of new user registrations per day for the last 14 days">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={d.signupsLast14Days} margin={{ left: -20, right: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <defs><linearGradient id="barGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0a84ff" /><stop offset="100%" stopColor="#bf5af2" stopOpacity={0.85} /></linearGradient></defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(0,0,0,0.06)" />
                 <XAxis dataKey="day" tickFormatter={(v: string) => v.slice(5)} tick={{ fontSize: 12 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 12 }} />
-                <Tooltip />
-                <Bar dataKey="count" name="Registrations" fill="#4f46e5" radius={[4, 4, 0, 0]} />
+                <Tooltip cursor={{ fill: 'rgba(10,132,255,0.08)' }} contentStyle={{ borderRadius: 16, border: 'none', boxShadow: '0 10px 30px rgba(0,0,0,0.12)' }} />
+                <Bar dataKey="count" name="Registrations" fill="url(#barGrad)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

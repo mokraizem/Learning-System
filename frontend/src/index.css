@@ -1,42 +1,99 @@
 @import 'tailwindcss';
 
-/* Apple-inspired look: system font stack, soft grays, one blue accent, generous radii and hairline borders.
-   Uses the platform's own font (SF Pro on Apple devices); no Apple assets are bundled. */
+/* Apple-inspired visual language: system font, translucent "glass" surfaces over a living aurora,
+   one blue accent, big rounded shapes, spring-like motion. Uses each device's own system font. */
 @theme {
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'Helvetica Neue', 'Segoe UI', Roboto, Arial, sans-serif;
   --color-navy-900: #1d1d1f;
   --color-navy-800: #2c2c2e;
-  --color-primary-50: #eef6ff;
-  --color-primary-100: #d9ebff;
+  --color-primary-50: #eaf4ff;
+  --color-primary-100: #d4e8ff;
   --color-primary-300: #7ab7f5;
   --color-primary-500: #2997ff;
   --color-primary-600: #0071e3;
   --color-primary-700: #0062c3;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 16px rgb(0 0 0 / 0.04);
+  --shadow-card: 0 1px 1px rgb(255 255 255 / 0.6) inset, 0 10px 30px rgb(30 40 90 / 0.08);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html {
-  color-scheme: light;
-}
+html { color-scheme: light; }
 
 body {
-  background: #f5f5f7;
+  background: #f2f2f7;
   color: #1d1d1f;
   font-feature-settings: 'cv11', 'ss01';
   @apply antialiased;
 }
+h1, h2, h3 { letter-spacing: -0.02em; }
+::selection { background: #b3d7ff; }
 
-h1, h2, h3 {
-  letter-spacing: -0.02em;
+/* ------------------------------------------------------------------ aurora */
+.aurora { position: fixed; inset: 0; z-index: -10; overflow: hidden; background: linear-gradient(180deg, #f7f7fb 0%, #eef0f8 100%); }
+.aurora i {
+  position: absolute; border-radius: 9999px; filter: blur(70px); opacity: 0.55; will-change: transform;
+  transform: translate3d(calc(var(--px, 0) * var(--k, 20px)), calc(var(--py, 0) * var(--k, 20px)), 0);
+  transition: transform 0.6s var(--ease-spring);
+}
+.aurora i b { display: block; width: 100%; height: 100%; border-radius: inherit; background: inherit; animation: drift 22s ease-in-out infinite alternate; }
+.aurora i:nth-child(1) { --k: 40px; width: 46vmax; height: 46vmax; left: -12vmax; top: -14vmax; background: #0a84ff; }
+.aurora i:nth-child(2) { --k: -30px; width: 40vmax; height: 40vmax; right: -10vmax; top: -6vmax; background: #bf5af2; }
+.aurora i:nth-child(3) { --k: 25px; width: 38vmax; height: 38vmax; left: 20vw; bottom: -18vmax; background: #64d2ff; }
+.aurora i:nth-child(4) { --k: -45px; width: 30vmax; height: 30vmax; right: 6vw; bottom: -10vmax; background: #ff6b9a; opacity: 0.38; }
+.aurora i:nth-child(2) b { animation-duration: 28s; animation-delay: -6s; }
+.aurora i:nth-child(3) b { animation-duration: 25s; animation-delay: -11s; }
+.aurora i:nth-child(4) b { animation-duration: 31s; animation-delay: -3s; }
+.aurora.calm i { opacity: 0.3; }
+.aurora.calm i:nth-child(4) { opacity: 0.2; }
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); }
+  100% { transform: translate3d(-4vmax, 7vmax, 0) scale(0.94); }
 }
 
-::selection {
-  background: #b3d7ff;
+/* ------------------------------------------------------------------- glass */
+.glass {
+  background: rgb(255 255 255 / 0.62);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.65);
+  box-shadow: var(--shadow-card);
 }
+
+/* Pointer-following highlight (set by the Card's pointermove handler). */
+.spot { position: relative; overflow: hidden; isolation: isolate; }
+.spot::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(10 132 255 / 0.14), transparent 45%);
+  transition: opacity 0.3s;
+}
+.spot:hover::before { opacity: 1; }
+.lift { transition: transform 0.45s var(--ease-spring), box-shadow 0.45s var(--ease-spring); }
+.lift:hover { transform: translateY(-4px) scale(1.012); box-shadow: 0 1px 1px rgb(255 255 255 / 0.7) inset, 0 24px 50px rgb(30 40 90 / 0.16); }
+.lift:active { transform: translateY(-1px) scale(0.998); }
+
+/* ------------------------------------------------------------------ motion */
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
+.reveal { animation: fade-up 0.7s var(--ease-spring) both; }
+.page-in { animation: fade-up 0.55s var(--ease-spring) both; }
+.stagger > * { animation: fade-up 0.7s var(--ease-spring) both; }
+.stagger > *:nth-child(1) { animation-delay: 0.04s; } .stagger > *:nth-child(2) { animation-delay: 0.1s; }
+.stagger > *:nth-child(3) { animation-delay: 0.16s; } .stagger > *:nth-child(4) { animation-delay: 0.22s; }
+.stagger > *:nth-child(5) { animation-delay: 0.28s; } .stagger > *:nth-child(6) { animation-delay: 0.34s; }
+.stagger > *:nth-child(7) { animation-delay: 0.4s; } .stagger > *:nth-child(n+8) { animation-delay: 0.46s; }
+
+@keyframes float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-14px) rotate(var(--r, 0deg)); } }
+.float { animation: float 7s ease-in-out infinite; }
+
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 rgb(48 209 88 / 0.55); } 100% { box-shadow: 0 0 0 9px rgb(48 209 88 / 0); } }
+.live-dot { animation: pulse-ring 1.8s ease-out infinite; }
+
+.text-gradient { background: linear-gradient(100deg, #0a84ff 0%, #bf5af2 55%, #ff6b9a 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn-primary { background: linear-gradient(180deg, #2f9bff 0%, #0071e3 100%); box-shadow: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 6px 18px rgb(0 113 227 / 0.35); }
+.btn-primary:hover { filter: brightness(1.06); box-shadow: 0 1px 0 rgb(255 255 255 / 0.35) inset, 0 10px 26px rgb(0 113 227 / 0.45); }
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+.progress-fill { background: linear-gradient(90deg, #0a84ff, #64d2ff, #0a84ff); background-size: 200% 100%; animation: shimmer 3s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
