@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { email } from '../identity/auth.schemas.js'
+import { email, password } from '../identity/auth.schemas.js'
 
 export const pageQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -34,9 +34,11 @@ export const updateInstitutionSchema = z.object({ name: z.string().trim().min(2)
 
 export const memberListQuery = pageQuery.extend({ role: role.optional(), status: status.optional() })
 export const updateMemberSchema = z
-  .object({ role: role.optional(), status: status.optional() })
-  .refine((v) => v.role !== undefined || v.status !== undefined, 'Provide a role or a status')
-export const inviteSchema = z.object({ email, role })
+  .object({ role: role.optional(), status: status.optional(), categoryId: z.string().uuid().nullable().optional() })
+  .refine((v) => v.role !== undefined || v.status !== undefined || v.categoryId !== undefined, 'Provide a role, a status or a category')
+const categoryId = z.string().uuid().nullable().optional()
+export const inviteSchema = z.object({ email, role, categoryId })
+export const addMemberSchema = z.object({ email, role, categoryId, name: z.string().trim().min(2).max(100).optional(), password: password.optional() })
 export const acceptInvitationSchema = z.object({ token: z.string().min(10).max(200) })
 export const previewQuery = z.object({ token: z.string().min(10).max(200) })
 

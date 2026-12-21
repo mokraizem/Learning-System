@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
-import { institutions, users } from './identity.js'
+import { categories, institutions, users } from './identity.js'
 
 export const courseStatus = pgEnum('course_status', ['draft', 'published', 'archived'])
 export const courseLevel = pgEnum('course_level', ['beginner', 'intermediate', 'advanced'])
@@ -10,19 +10,6 @@ const timestamps = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }
-
-// Every table carries institution_id so each query can be scoped to one tenant.
-export const categories = pgTable(
-  'categories',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    institutionId: uuid('institution_id').notNull().references(() => institutions.id, { onDelete: 'cascade' }),
-    name: text('name').notNull(),
-    slug: text('slug').notNull(),
-    ...timestamps,
-  },
-  (t) => [uniqueIndex('categories_institution_slug_uq').on(t.institutionId, t.slug)],
-)
 
 export const courses = pgTable(
   'courses',

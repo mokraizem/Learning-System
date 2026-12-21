@@ -30,7 +30,7 @@ export async function createApp(): Promise<NestFastifyApplication> {
   const limit = authLimit()
   await app.register(fastifyRateLimit, {
     timeWindow: '1 minute',
-    max: (req) => (limit > 0 && req.method === 'POST' && SENSITIVE.test(req.url.split('?')[0]!) ? limit : 300),
+    max: (req) => (limit > 0 && req.method === 'POST' && SENSITIVE.test(req.url.split('?')[0]!) ? limit : process.env.NODE_ENV === 'test' ? 100_000 : 300),
     // Sensitive routes get their own bucket so normal browsing never uses up the sign-in allowance.
     keyGenerator: (req) => (limit > 0 && req.method === 'POST' && SENSITIVE.test(req.url.split('?')[0]!) ? `auth:${req.ip}` : req.ip),
   })

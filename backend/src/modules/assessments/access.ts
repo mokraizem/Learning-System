@@ -33,3 +33,18 @@ export async function courseForView(db: Database, c: Ctx, courseId: string) {
   if (!e || e.status === 'dropped') throw new AppException(403, 'NOT_ENROLLED', 'Enrol in this course first')
   return course
 }
+
+/**
+ * Authoring (creating or changing exams, quizzes and assignments) is stricter than managing: an instructor
+ * may only author in courses of their own category. Administrators are not restricted.
+ */
+export async function courseForAuthor(db: Database, c: Ctx, courseId: string) {
+  const course = await courseForManage(db, c, courseId)
+  if (isAdmin(c.t)) return course
+  const mine = c.t.membership.categoryId
+  if (!mine)
+    throw new AppException(403, 'CATEGORY_REQUIRED', 'An administrator must assign your category before you can create exams or assignments')
+  if (course.categoryId !== mine)
+    throw new AppException(403, 'CATEGORY_MISMATCH', 'You can only create exams and assignments for courses in your own category')
+  return course
+}

@@ -299,3 +299,40 @@ describe('platform administration', () => {
     expect(logs).toContain('auth.login')
   })
 })
+
+describe('adding members directly', () => {
+  it('lets an admin add an existing account, create a new one, or invite', async () => {
+    const w = await world()
+    const admin = await loggedIn(app, 'admin-a@test.dev')
+    const base = `/institutions/${w.A.id}/members`
+    // Existing account (a student of B) joins A immediately as an instructor.
+    const added = await admin.post(base, { email: 'student-b@test.dev', role: 'instructor' })
+    expect(added.statusCode).toBe(201)
+    expect(added.json().mode).toBe('added')
+    expect((await admin.post(base, { email: 'student-b@test.dev', role: 'student' })).statusCode).toBe(409)
+    // Unknown email with a name and password creates a working account.
+    const created = await admin.post(base, { email: 'new.teacher@test.dev', role: 'instructor', name: 'New Teacher', password: 'a-long-password-1' })
+    expect(created.json().mode).toBe('created')
+    const fresh = await new Client(app).login('new.teacher@test.dev', 'a-long-password-1')
+    expect((await fresh.get('/auth/me')).json().memberships).toHaveLength(1)
+    // Unknown email without credentials falls back to an invitation.
+    expect((await admin.post(base, { email: 'later@test.dev', role: 'student' })).json().mode).toBe('invited')
+    // Another institution's admin cannot add people to A.
+    const adminB = await loggedIn(app, 'admin-b@test.dev')
+    expect((await adminB.post(base, { email: 'x@test.dev', role: 'student' })).statusCode).toBe(404)
+    // Instructors and students cannot add anybody.
+    expect((await (await loggedIn(app, 'student-a@test.dev')).post(base, { email: 'y@test.dev', role: 'student' })).statusCode).toBe(403)
+  })
+
+  it('lets the super admin add anyone to any institution', async () => {
+    const w = await world()
+    const root = await loggedIn(app, 'root@platform.test')
+    const res = await root.post(`/platform/institutions/${w.B.id}/members`, { email: 'student-a@test.dev', role: 'instructor' })
+    expect(res.statusCode).toBe(201)
+    expect(res.json().mode).toBe('added')
+    const [row] = await db().select().from(institutionUser).where(and(eq(institutionUser.institutionId, w.B.id), eq(institutionUser.userId, w.studentA.id)))
+    expect(row?.role).toBe('instructor')
+    expect((await root.get(`/platform/institutions/${w.B.id}/members`)).json().data.length).toBeGreaterThanOrEqual(3)
+    expect((await (await loggedIn(app, 'admin-a@test.dev')).post(`/platform/institutions/${w.B.id}/members`, { email: 'z@test.dev', role: 'student' })).statusCode).toBe(403)
+  })
+})

@@ -28,7 +28,7 @@ interface Category { id: string; name: string; slug: string; courseCount: number
 interface Lesson { locked?: boolean; id: string; title: string; type: 'text' | 'video' | 'link'; content: string; url: string | null; durationMinutes: number | null; sectionId: string }
 interface Section { id: string; title: string; lessons: Lesson[] }
 interface CourseDetail {
-  course: { id: string; title: string; summary: string; description: string; level: Level; status: CourseStatus; categoryId: string | null; categoryName: string | null; instructorName: string | null; canEdit: boolean }
+  course: { id: string; title: string; summary: string; description: string; level: Level; status: CourseStatus; categoryId: string | null; categoryName: string | null; instructorName: string | null; canEdit: boolean; canAuthor?: boolean }
   sections: Section[]
 }
 
@@ -115,11 +115,11 @@ const newCourseSchema = z.object({
   categoryId: z.string(),
 })
 
-function NewCourseModal({ open, onClose, institutionId, categories }: { open: boolean; onClose: () => void; institutionId: string; categories: Category[] }) {
+function NewCourseModal({ open, onClose, institutionId, categories, lockedCategoryId }: { open: boolean; onClose: () => void; institutionId: string; categories: Category[]; lockedCategoryId?: string | null }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [serverError, setServerError] = useState<string | null>(null)
-  const form = useForm<z.infer<typeof newCourseSchema>>({ resolver: zodResolver(newCourseSchema), defaultValues: { title: '', summary: '', level: 'beginner', categoryId: '' } })
+  const form = useForm<z.infer<typeof newCourseSchema>>({ resolver: zodResolver(newCourseSchema), defaultValues: { title: '', summary: '', level: 'beginner', categoryId: lockedCategoryId ?? '' } })
   const close = () => { form.reset(); setServerError(null); onClose() }
   return (
     <Modal open={open} title="New course" onClose={close}>
@@ -147,10 +147,10 @@ function NewCourseModal({ open, onClose, institutionId, categories }: { open: bo
               {(Object.keys(levelLabel) as Level[]).map((l) => <option key={l} value={l}>{levelLabel[l]}</option>)}
             </Select>
           )}</Field>
-          <Field label="Category">{(p) => (
+          <Field label="Category" hint={lockedCategoryId ? 'Teachers create courses in their own category.' : undefined}>{(p) => (
             <Select {...p} {...form.register('categoryId')}>
-              <option value="">None</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {!lockedCategoryId && <option value="">None</option>}
+              {categories.filter((c) => !lockedCategoryId || c.id === lockedCategoryId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           )}</Field>
         </div>
@@ -283,8 +283,8 @@ export function CoursesPage() {
           <Pagination page={q.data.meta.page} pageSize={q.data.meta.pageSize} total={q.data.meta.total} onChange={setPage} />
         </>
       )}
-      {staff && <NewCourseModal open={creating} onClose={() => setCreating(false)} institutionId={id} categories={categories.data ?? []} />}
-      {managing && <CategoriesModal open={managing} onClose={() => setManaging(false)} institutionId={id} categories={categories.data ?? []} />}
+      {staff && <NewCourseModal open={creating} onClose={() => setCreating(false)} institutionId={id} categories={categories.data ?? []} lockedCategoryId={inst.role === 'instructor' ? inst.categoryId : null} />}
+      {managing && <CategoriesModal open={managing} onClose={() => setManaging(false)} institutionId={id} categories={categories.data ?? []} lockedCategoryId={inst.role === 'instructor' ? inst.categoryId : null} />}
     </>
   )
 }
@@ -483,7 +483,7 @@ export function CourseDetailPage() {
         </Card>
       </div>
 
-      <CourseAssessments courseId={courseId} canEdit={edit} visible={!student || !!prog?.enrolled} />
+      <CourseAssessments courseId={courseId} canEdit={edit} canAuthor={!!course.canAuthor} visible={!student || !!prog?.enrolled} />
 
       {student && <CourseCertificate courseId={courseId} enrolled={!!prog?.enrolled} />}
       {edit && course.status === 'published' && <CourseCertificatesStaff courseId={courseId} />}

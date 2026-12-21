@@ -62,6 +62,8 @@ export interface Membership {
   institutionStatus: Status
   role: Role
   membershipStatus: Status
+  categoryId: string | null
+  categoryName: string | null
 }
 export interface Me {
   user: User

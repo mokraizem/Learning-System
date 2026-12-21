@@ -1,18 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { and, count, desc, eq, ilike, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { AppException, isUniqueViolation, paginate } from '../../common/http.js'
-import { generateToken, hashToken } from '../../common/security.js'
+import { generateToken, hashToken, PasswordService } from '../../common/security.js'
 import { TenantCache } from '../../common/tenant-cache.js'
 import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 import { DB, type Database } from '../../database/database.module.js'
-import { auditLogs, institutions, institutionUser, invitations, users } from '../../database/schema/index.js'
+import { auditLogs, categories, institutions, institutionUser, invitations, users } from '../../database/schema/index.js'
 import { AuditService } from '../audit/audit.service.js'
 import { BillingService } from '../billing/billing.service.js'
 import { MailerService } from '../notifications/mailer.service.js'
 
 type Role = (typeof institutionUser.$inferSelect)['role']
 const DAY = 24 * 60 * 60 * 1000
+const DEFAULT_CATEGORIES = ['IT', 'Business', 'Design', 'Languages', 'Science', 'Health']
 
 function slugify(name: string): string {
   const base = name
@@ -37,7 +38,15 @@ export class InstitutionsService {
     private readonly mailer: MailerService,
     private readonly cache: TenantCache,
     private readonly billing: BillingService,
+    private readonly passwords: PasswordService,
   ) {}
+
+  /** A category must belong to the same institution as the member it is assigned to. */
+  private async assertCategory(institutionId: string, categoryId: string | null | undefined) {
+    if (!categoryId) return
+    const [row] = await this.db.select({ id: categories.id }).from(categories).where(and(eq(categories.id, categoryId), eq(categories.institutionId, institutionId))).limit(1)
+    if (!row) throw new AppException(422, 'INVALID_CATEGORY', 'Category does not exist in this institution')
+  }
 
   /* ---------------------------------------------------------------- platform */
 
@@ -100,6 +109,8 @@ export class InstitutionsService {
       }
     }
     if (!institution) throw new AppException(409, 'SLUG_TAKEN', 'Could not generate a unique slug')
+    // Start every institution with common subject areas; admins can rename, add or remove them.
+    await this.db.insert(categories).values(DEFAULT_CATEGORIES.map((name) => ({ institutionId: institution!.id, name, slug: slugify(name) }))).onConflictDoNothing()
     await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'institution.created', entityType: 'institution', entityId: institution.id, ip })
     // Someone who already has an account becomes the administrator straight away. Otherwise they get an
     // invitation, which they can only open from the email. Without this, a new institution would show up
@@ -164,10 +175,13 @@ export class InstitutionsService {
         emailVerified: sql<boolean>`${users.emailVerifiedAt} is not null`,
         role: institutionUser.role,
         status: institutionUser.status,
+        categoryId: institutionUser.categoryId,
+        categoryName: categories.name,
         joinedAt: institutionUser.createdAt,
       })
       .from(institutionUser)
       .innerJoin(users, eq(users.id, institutionUser.userId))
+      .leftJoin(categories, eq(categories.id, institutionUser.categoryId))
       .where(where)
       .orderBy(users.name)
       .limit(q.pageSize)
@@ -175,7 +189,8 @@ export class InstitutionsService {
     return paginate(rows, total, q.page, q.pageSize)
   }
 
-  async updateMember(institutionId: string, userId: string, patch: { role?: Role; status?: 'active' | 'suspended' }, actorId: string, ip?: string) {
+  async updateMember(institutionId: string, userId: string, patch: { role?: Role; status?: 'active' | 'suspended'; categoryId?: string | null }, actorId: string, ip?: string) {
+    await this.assertCategory(institutionId, patch.categoryId)
     return this.db.transaction(async (tx) => {
       // Lock this institution's admin memberships so two concurrent changes can't remove the last admin.
       const admins = await tx
@@ -198,7 +213,7 @@ export class InstitutionsService {
       }
       const [updated] = await tx
         .update(institutionUser)
-        .set({ role: newRole, status: newStatus, updatedAt: new Date() })
+        .set({ role: newRole, status: newStatus, categoryId: patch.categoryId === undefined ? target.categoryId : patch.categoryId, updatedAt: new Date() })
         .where(eq(institutionUser.id, target.id))
         .returning()
       await tx.insert(auditLogs).values({
@@ -207,7 +222,7 @@ export class InstitutionsService {
         action: 'membership.updated',
         entityType: 'user',
         entityId: userId,
-        metadata: { from: { role: target.role, status: target.status }, to: { role: newRole, status: newStatus } },
+        metadata: { from: { role: target.role, status: target.status, categoryId: target.categoryId }, to: { role: newRole, status: newStatus, categoryId: updated!.categoryId } },
         ip,
       })
       await this.cache.forget(institutionId, 'dashboard')
@@ -254,7 +269,8 @@ export class InstitutionsService {
 
   /* ------------------------------------------------------------ invitations */
 
-  async invite(institution: typeof institutions.$inferSelect, emailAddress: string, role: Role, actorId: string, ip?: string) {
+  async invite(institution: typeof institutions.$inferSelect, emailAddress: string, role: Role, actorId: string, ip?: string, categoryId?: string | null) {
+    await this.assertCategory(institution.id, categoryId)
     const [existing] = await this.db
       .select({ id: institutionUser.id })
       .from(institutionUser)
@@ -273,7 +289,7 @@ export class InstitutionsService {
         .where(and(eq(invitations.institutionId, institution.id), sql`lower(${invitations.email}) = ${emailAddress}`, isNull(invitations.acceptedAt), isNull(invitations.revokedAt), sql`${invitations.expiresAt} <= now()`))
       const [inv] = await this.db
         .insert(invitations)
-        .values({ institutionId: institution.id, email: emailAddress, role, tokenHash: hashToken(token), invitedBy: actorId, expiresAt: new Date(Date.now() + 7 * DAY) })
+        .values({ institutionId: institution.id, email: emailAddress, role, categoryId: categoryId ?? null, tokenHash: hashToken(token), invitedBy: actorId, expiresAt: new Date(Date.now() + 7 * DAY) })
         .returning()
       await this.mailer.send({
         to: emailAddress,
@@ -287,6 +303,60 @@ export class InstitutionsService {
       if (isUniqueViolation(err)) throw new AppException(409, 'ALREADY_INVITED', 'An invitation for this email is already pending')
       throw err
     }
+  }
+
+  async requireInstitution(id: string) {
+    const [row] = await this.db.select().from(institutions).where(and(eq(institutions.id, id), isNull(institutions.deletedAt))).limit(1)
+    if (!row) throw new AppException(404, 'NOT_FOUND', 'Institution not found')
+    return row
+  }
+
+  categoriesOf(institutionId: string) {
+    return this.db.select({ id: categories.id, name: categories.name }).from(categories).where(eq(categories.institutionId, institutionId)).orderBy(categories.name)
+  }
+
+  /**
+   * Adds someone straight into an institution (used by institution admins and the super admin).
+   * An existing account joins immediately. For an unknown email, supplying a name and an initial
+   * password creates the account; otherwise an invitation is sent.
+   */
+  async addMember(
+    institution: typeof institutions.$inferSelect,
+    input: { email: string; role: Role; categoryId?: string | null; name?: string; password?: string },
+    actorId: string,
+    ip?: string,
+  ): Promise<{ mode: 'added' | 'created' | 'invited'; userId?: string }> {
+    const emailAddress = input.email.trim().toLowerCase()
+    await this.assertCategory(institution.id, input.categoryId)
+    const [account] = await this.db.select().from(users).where(and(sql`lower(${users.email}) = ${emailAddress}`, isNull(users.deletedAt))).limit(1)
+    if (account && account.status !== 'active') throw new AppException(409, 'ACCOUNT_UNAVAILABLE', 'This account is suspended')
+    if (!account && !(input.name && input.password)) {
+      await this.invite(institution, emailAddress, input.role, actorId, ip, input.categoryId)
+      return { mode: 'invited' }
+    }
+    if (account) {
+      const [existing] = await this.db.select({ id: institutionUser.id }).from(institutionUser).where(and(eq(institutionUser.institutionId, institution.id), eq(institutionUser.userId, account.id))).limit(1)
+      if (existing) throw new AppException(409, 'ALREADY_MEMBER', 'This person is already a member of the institution')
+    }
+    if (input.role === 'student') await this.billing.assertCanAddStudent(institution.id)
+
+    let userId = account?.id
+    let created = false
+    if (!userId) {
+      const passwordHash = await this.passwords.hash(input.password!)
+      try {
+        const [u] = await this.db.insert(users).values({ name: input.name!, email: emailAddress, passwordHash, emailVerifiedAt: new Date() }).returning({ id: users.id })
+        userId = u!.id
+        created = true
+      } catch (err) {
+        if (isUniqueViolation(err)) throw new AppException(409, 'EMAIL_TAKEN', 'An account with this email already exists')
+        throw err
+      }
+    }
+    await this.db.insert(institutionUser).values({ institutionId: institution.id, userId, role: input.role, categoryId: input.categoryId ?? null })
+    await this.cache.forget(institution.id, 'dashboard')
+    await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'member.added', entityType: 'user', entityId: userId, metadata: { role: input.role, accountCreated: created }, ip })
+    return { mode: created ? 'created' : 'added', userId }
   }
 
   async listInvitations(institutionId: string) {
@@ -337,7 +407,7 @@ export class InstitutionsService {
       const [institution] = await tx.select().from(institutions).where(and(eq(institutions.id, inv.institutionId), isNull(institutions.deletedAt))).limit(1)
       if (!institution || institution.status !== 'active') throw new AppException(403, 'INSTITUTION_SUSPENDED', 'This institution is suspended')
 
-      await tx.insert(institutionUser).values({ institutionId: inv.institutionId, userId: user.id, role: inv.role }).onConflictDoNothing()
+      await tx.insert(institutionUser).values({ institutionId: inv.institutionId, userId: user.id, role: inv.role, categoryId: inv.categoryId }).onConflictDoNothing()
       await tx.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, inv.id))
       // Receiving the emailed token proves ownership of the address.
       await tx.update(users).set({ emailVerifiedAt: sql`coalesce(${users.emailVerifiedAt}, now())` }).where(eq(users.id, user.id))

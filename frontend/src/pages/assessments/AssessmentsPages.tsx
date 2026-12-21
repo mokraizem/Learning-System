@@ -37,13 +37,14 @@ function useCourseCanEdit(institutionId: string, courseId: string | undefined) {
   return useQuery({
     queryKey: ['inst', institutionId, 'course', courseId],
     enabled: !!courseId,
-    queryFn: async () => (await api.get<{ course: { canEdit: boolean; title: string } }>(`/institutions/${institutionId}/courses/${courseId}`)).data,
+    queryFn: async () => (await api.get<{ course: { canEdit: boolean; canAuthor: boolean; title: string } }>(`/institutions/${institutionId}/courses/${courseId}`)).data,
   })
 }
 
 /* ------------------------------------------------- course page: the two lists */
 
-export function CourseAssessments({ courseId, canEdit, visible }: { courseId: string; canEdit: boolean; visible: boolean }) {
+export function CourseAssessments({ courseId, canEdit: canManage, canAuthor, visible }: { courseId: string; canEdit: boolean; canAuthor: boolean; visible: boolean }) {
+  const canEdit = canAuthor
   const inst = useInstitution()
   const base = `/institutions/${inst.institutionId}`
   const staff = inst.role !== 'student'
@@ -55,6 +56,12 @@ export function CourseAssessments({ courseId, canEdit, visible }: { courseId: st
   const link = (kind: 'exams' | 'assignments', id: string) => `/i/${inst.institutionId}/${kind}/${id}`
 
   return (
+    <>
+    {canManage && !canAuthor && (
+      <p className="mt-6 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-sm text-amber-900">
+        You can only create exams and assignments for courses in your own category{inst.categoryName ? ` (${inst.categoryName})` : ''}. Ask an administrator to assign or change your category.
+      </p>
+    )}
     <div className="mt-6 grid gap-6 lg:grid-cols-2">
       <Card>
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
@@ -114,6 +121,7 @@ export function CourseAssessments({ courseId, canEdit, visible }: { courseId: st
       {creating === 'exam' && <ExamSettingsModal courseId={courseId} onClose={() => setCreating(null)} onSaved={(id) => navigate(link('exams', id))} />}
       {creating === 'assignment' && <AssignmentSettingsModal courseId={courseId} onClose={() => setCreating(null)} onSaved={(id) => navigate(link('assignments', id))} />}
     </div>
+    </>
   )
 }
 
@@ -270,13 +278,14 @@ function ManageExam({ detail }: { detail: ExamDetail }) {
   const { exam, questions } = detail
   const base = `/institutions/${inst.institutionId}`
   const course = useCourseCanEdit(inst.institutionId, exam.courseId)
-  const canEdit = !!course.data?.course.canEdit
+  const canEdit = !!course.data?.course.canAuthor
+  const manage = !!course.data?.course.canEdit
   const [editing, setEditing] = useState(false)
   const [question, setQuestion] = useState<Question | 'new' | null>(null)
   const [deleting, setDeleting] = useState<{ kind: 'exam' | 'question'; id: string } | null>(null)
   const attempts = useQuery({
     queryKey: ['inst', inst.institutionId, 'exam', exam.id, 'attempts'],
-    enabled: canEdit,
+    enabled: manage,
     queryFn: async () => (await api.get<{ data: Attempt[] }>(`${base}/exams/${exam.id}/attempts`)).data.data,
   })
   const run = useMutation({
@@ -343,7 +352,7 @@ function ManageExam({ detail }: { detail: ExamDetail }) {
         )}
       </Card>
 
-      {canEdit && (
+      {manage && (
         <Card className="mt-6">
           <h2 className="border-b border-slate-100 px-5 py-4 text-sm font-semibold text-slate-900">Attempts</h2>
           {attempts.isPending ? <Loading /> : attempts.isError ? <ErrorState message={errorMessage(attempts.error)} /> : attempts.data.length === 0 ? <EmptyState title="Nobody has taken this exam yet" /> : (
@@ -762,13 +771,14 @@ function ManageAssignment({ assignment, overdue }: { assignment: Assignment; ove
   const toast = useToast()
   const base = `/institutions/${inst.institutionId}`
   const course = useCourseCanEdit(inst.institutionId, assignment.courseId)
-  const canEdit = !!course.data?.course.canEdit
+  const canEdit = !!course.data?.course.canAuthor
+  const manage = !!course.data?.course.canEdit
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [grading, setGrading] = useState<Submission | null>(null)
   const subs = useQuery({
     queryKey: ['inst', inst.institutionId, 'assignment', assignment.id, 'submissions'],
-    enabled: canEdit,
+    enabled: manage,
     queryFn: async () => (await api.get<{ data: Submission[] }>(`${base}/assignments/${assignment.id}/submissions`)).data.data,
   })
   const run = useMutation({
@@ -795,7 +805,7 @@ function ManageAssignment({ assignment, overdue }: { assignment: Assignment; ove
         <h2 className="text-sm font-semibold text-slate-900">Instructions</h2>
         <div className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-700">{assignment.instructions || 'No instructions yet.'}</div>
       </Card>
-      {canEdit && (
+      {manage && (
         <Card className="mt-6">
           <h2 className="border-b border-slate-100 px-5 py-4 text-sm font-semibold text-slate-900">Submissions</h2>
           {subs.isPending ? <Loading /> : subs.isError ? <ErrorState message={errorMessage(subs.error)} /> : subs.data.length === 0 ? <EmptyState title="No work handed in yet" /> : (

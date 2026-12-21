@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { z } from 'zod'
+import { AddMemberModal } from '../../components/AddMemberModal'
 import { HeroHeader, LiveBadge, timeAgo, useNow } from '../../components/fx'
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, formatDate, formatDateTime, Input, Loading,
@@ -211,6 +212,7 @@ export function PlatformInstitutionsPage() {
   const [status, setStatus] = useState<'' | Status>('')
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<InstitutionRow | null>(null)
+  const [adding, setAdding] = useState<InstitutionRow | null>(null)
   const [toggling, setToggling] = useState<InstitutionRow | null>(null)
   const debounced = useDebounced(search)
 
@@ -273,6 +275,7 @@ export function PlatformInstitutionsPage() {
                     <Td>{i.students}</Td><Td>{i.instructors}</Td><Td>{i.admins}</Td>
                     <Td>{formatDate(i.createdAt)}</Td>
                     <Td className="space-x-2 text-right">
+                      <Button variant="ghost" onClick={() => setAdding(i)}>Add people</Button>
                       <Button variant="ghost" onClick={() => setEditing(i)}>Edit</Button>
                       <Button variant={i.status === 'active' ? 'secondary' : 'primary'} onClick={() => setToggling(i)}>
                         {i.status === 'active' ? 'Suspend' : 'Reactivate'}
@@ -289,6 +292,14 @@ export function PlatformInstitutionsPage() {
 
       <CreateInstitutionModal open={creating} onClose={() => setCreating(false)} />
       <EditInstitutionModal institution={editing} onClose={() => setEditing(null)} />
+      <AddMemberModal
+        open={!!adding}
+        onClose={() => setAdding(null)}
+        membersUrl={`/platform/institutions/${adding?.id}/members`}
+        categoriesUrl={`/platform/institutions/${adding?.id}/categories`}
+        institutionName={adding?.name ?? ''}
+        invalidate={['platform']}
+      />
       <ConfirmDialog
         open={!!toggling}
         danger={toggling?.status === 'active'}

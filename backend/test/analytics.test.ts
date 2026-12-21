@@ -1,6 +1,6 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { addMember, createInstitution, createUser, loggedIn, resetState, startApp } from './helpers.js'
+import { addMember, createCategory, createInstitution, createUser, loggedIn, resetState, startApp } from './helpers.js'
 
 let app: NestFastifyApplication
 beforeAll(async () => { app = await startApp() })
@@ -10,9 +10,10 @@ beforeEach(async () => { await resetState(app) })
 async function world() {
   const A = await createInstitution(app, 'Alpha Academy')
   const B = await createInstitution(app, 'Beta College')
-  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student') => addMember(app, inst.id, (await createUser(app, email)).id, role)
+  const science = await createCategory(app, A.id, 'Science')
+  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) => addMember(app, inst.id, (await createUser(app, email)).id, role, categoryId)
   await mk('admin@a.dev', A, 'institution_admin')
-  await mk('teacher@a.dev', A, 'instructor')
+  await mk('teacher@a.dev', A, 'instructor', science.id)
   await mk('teacher2@a.dev', A, 'instructor')
   await mk('s1@a.dev', A, 'student')
   await mk('s2@a.dev', A, 'student')

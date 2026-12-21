@@ -5,7 +5,7 @@ import { AppException } from '../../common/http.js'
 import { DB, type Database } from '../../database/database.module.js'
 import { assignments, submissions, users } from '../../database/schema/index.js'
 import { AuditService } from '../audit/audit.service.js'
-import { type Ctx, courseForManage, courseForView, isStaff, notFound } from './access.js'
+import { type Ctx, courseForAuthor, courseForManage, courseForView, isStaff, notFound } from './access.js'
 import type { createAssignmentSchema, gradeSchema, submissionSchema, updateAssignmentSchema } from './schemas.js'
 
 type Assignment = typeof assignments.$inferSelect
@@ -28,9 +28,9 @@ export class AssignmentsService {
     if (!isStaff(c.t) && a.status !== 'published') throw notFound('Assignment')
     return a
   }
-  private async forManage(c: Ctx, id: string) {
+  private async forManage(c: Ctx, id: string, author = true) {
     const a = await this.load(c, id)
-    await courseForManage(this.db, c, a.courseId)
+    await (author ? courseForAuthor : courseForManage)(this.db, c, a.courseId)
     return a
   }
 
@@ -50,7 +50,7 @@ export class AssignmentsService {
   }
 
   async create(c: Ctx, courseId: string, body: z.infer<typeof createAssignmentSchema>) {
-    await courseForManage(this.db, c, courseId)
+    await courseForAuthor(this.db, c, courseId)
     const [row] = await this.db.insert(assignments).values({ institutionId: c.t.institution.id, courseId, ...body, dueAt: body.dueAt ? new Date(body.dueAt) : null }).returning()
     await this.audit.log({ actorUserId: c.userId, institutionId: c.t.institution.id, action: 'assignment.created', entityType: 'assignment', entityId: row!.id, ip: c.ip })
     return { assignment: row! }
@@ -95,7 +95,7 @@ export class AssignmentsService {
   }
 
   async submissionsFor(c: Ctx, id: string) {
-    await this.forManage(c, id)
+    await this.forManage(c, id, false)
     const rows = await this.db
       .select({ s: submissions, name: users.name, email: users.email })
       .from(submissions)
@@ -108,7 +108,7 @@ export class AssignmentsService {
   async grade(c: Ctx, submissionId: string, body: z.infer<typeof gradeSchema>) {
     const [s] = await this.db.select().from(submissions).where(and(eq(submissions.id, submissionId), eq(submissions.institutionId, c.t.institution.id))).limit(1)
     if (!s) throw notFound('Submission')
-    const a = await this.forManage(c, s.assignmentId)
+    const a = await this.forManage(c, s.assignmentId, false)
     if (body.grade > a.maxPoints) throw new AppException(422, 'GRADE_TOO_HIGH', `The maximum grade is ${a.maxPoints}`)
     const [row] = await this.db.update(submissions).set({ grade: body.grade, feedback: body.feedback, status: 'graded', gradedAt: new Date(), gradedBy: c.userId }).where(eq(submissions.id, submissionId)).returning()
     await this.audit.log({ actorUserId: c.userId, institutionId: c.t.institution.id, action: 'submission.graded', entityType: 'submission', entityId: submissionId, ip: c.ip })

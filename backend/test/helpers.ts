@@ -5,7 +5,7 @@ import type { Redis } from 'ioredis'
 import { createApp } from '../src/app.factory.js'
 import { PasswordService } from '../src/common/security.js'
 import { DB, type Database } from '../src/database/database.module.js'
-import { institutions, institutionUser, users } from '../src/database/schema/index.js'
+import { categories, institutions, institutionUser, users } from '../src/database/schema/index.js'
 import { MailerService } from '../src/modules/notifications/mailer.service.js'
 import { REDIS } from '../src/redis/redis.module.js'
 
@@ -93,8 +93,13 @@ export async function createInstitution(app: NestFastifyApplication, name: strin
   return row!
 }
 
-export async function addMember(app: NestFastifyApplication, institutionId: string, userId: string, role: 'institution_admin' | 'instructor' | 'student') {
-  await app.get<Database>(DB).insert(institutionUser).values({ institutionId, userId, role })
+export async function addMember(app: NestFastifyApplication, institutionId: string, userId: string, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) {
+  await app.get<Database>(DB).insert(institutionUser).values({ institutionId, userId, role, categoryId })
+}
+
+export async function createCategory(app: NestFastifyApplication, institutionId: string, name: string) {
+  const [row] = await app.get<Database>(DB).insert(categories).values({ institutionId, name, slug: name.toLowerCase().replace(/\W+/g, '-') }).returning()
+  return row!
 }
 
 export async function loggedIn(app: NestFastifyApplication, email: string) {

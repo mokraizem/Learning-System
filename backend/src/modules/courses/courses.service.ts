@@ -164,7 +164,11 @@ export class CoursesService {
     const institutionId = c.t.institution.id
     // Instructors always teach what they create; only admins can assign somebody else.
     const instructorId = this.isAdmin(c.t) ? (body.instructorId === undefined ? c.userId : body.instructorId) : c.userId
-    await this.assertCategory(institutionId, body.categoryId)
+    // An instructor with a category creates courses in that category only.
+    const mine = this.isAdmin(c.t) ? null : c.t.membership.categoryId
+    if (mine && body.categoryId && body.categoryId !== mine) throw new AppException(403, 'CATEGORY_MISMATCH', 'You can only create courses in your own category')
+    const categoryId = body.categoryId ?? mine ?? null
+    await this.assertCategory(institutionId, categoryId)
     await this.assertTeacher(institutionId, instructorId)
     await this.billing.assertCanAddCourse(institutionId)
     const base = slugify(body.title)
@@ -173,7 +177,7 @@ export class CoursesService {
       try {
         const [row] = await this.db
           .insert(courses)
-          .values({ institutionId, title: body.title, slug, summary: body.summary, description: body.description, level: body.level, categoryId: body.categoryId ?? null, instructorId })
+          .values({ institutionId, title: body.title, slug, summary: body.summary, description: body.description, level: body.level, categoryId, instructorId })
           .returning()
         await this.audit.log({ actorUserId: c.userId, institutionId, action: 'course.created', entityType: 'course', entityId: row!.id, ip: c.ip })
         return { course: row! }
@@ -198,6 +202,8 @@ export class CoursesService {
         .where(eq(courses.id, id)),
     ])
     const canEdit = this.isAdmin(c.t) || (this.isStaff(c.t) && course.instructorId === c.userId)
+    // Exams and assignments may only be authored by an instructor whose category matches the course.
+    const canAuthor = this.isAdmin(c.t) || (canEdit && !!c.t.membership.categoryId && c.t.membership.categoryId === course.categoryId)
     // Students see the outline of any published course, but lesson content only once enrolled.
     let locked = false
     if (!this.isStaff(c.t)) {
@@ -206,7 +212,7 @@ export class CoursesService {
     }
     const view = (l: (typeof lsns)[number]) => (locked ? { ...l, content: '', url: null, locked: true } : { ...l, locked: false })
     return {
-      course: { ...course, ...meta, canEdit },
+      course: { ...course, ...meta, canEdit, canAuthor },
       sections: secs.map((s) => ({ ...s, lessons: lsns.filter((l) => l.sectionId === s.id).map(view) })),
     }
   }
@@ -214,6 +220,8 @@ export class CoursesService {
   async update(c: Ctx, id: string, body: z.infer<typeof updateCourseSchema>) {
     await this.loadForEdit(c, id)
     const institutionId = c.t.institution.id
+    const mine = this.isAdmin(c.t) ? null : c.t.membership.categoryId
+    if (mine && body.categoryId !== undefined && body.categoryId !== mine) throw new AppException(403, 'CATEGORY_MISMATCH', 'You can only keep courses in your own category')
     await this.assertCategory(institutionId, body.categoryId)
     const patch: Partial<Course> = { updatedAt: new Date() }
     for (const k of ['title', 'summary', 'description', 'level', 'categoryId'] as const) if (body[k] !== undefined) Object.assign(patch, { [k]: body[k] })

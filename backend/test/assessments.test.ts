@@ -3,7 +3,7 @@ import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DB, type Database } from '../src/database/database.module.js'
 import { examAttempts } from '../src/database/schema/index.js'
-import { addMember, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
+import { addMember, createCategory, createInstitution, createUser, loggedIn, resetState, startApp, type Client } from './helpers.js'
 
 let app: NestFastifyApplication
 beforeAll(async () => {
@@ -19,12 +19,13 @@ beforeEach(async () => {
 async function world() {
   const A = await createInstitution(app, 'Alpha Academy')
   const B = await createInstitution(app, 'Beta College')
-  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student') => {
+  const science = await createCategory(app, A.id, 'Science')
+  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) => {
     const u = await createUser(app, email)
-    await addMember(app, inst.id, u.id, role)
+    await addMember(app, inst.id, u.id, role, categoryId)
   }
   await mk('admin@a.dev', A, 'institution_admin')
-  await mk('teacher@a.dev', A, 'instructor')
+  await mk('teacher@a.dev', A, 'instructor', science.id)
   await mk('teacher2@a.dev', A, 'instructor')
   await mk('s1@a.dev', A, 'student')
   await mk('s2@a.dev', A, 'student')
@@ -32,7 +33,7 @@ async function world() {
   await mk('admin@b.dev', B, 'institution_admin')
   await mk('sb@b.dev', B, 'student')
   return {
-    A, B,
+    A, B, science,
     admin: await loggedIn(app, 'admin@a.dev'),
     teacher: await loggedIn(app, 'teacher@a.dev'),
     teacher2: await loggedIn(app, 'teacher2@a.dev'),
@@ -262,5 +263,49 @@ describe('assignments', () => {
     expect((await w.adminB.patch(`${b}/assignments/${id}`, { title: 'Stolen task' })).statusCode).toBe(404)
     expect((await w.sB.post(`${b}/assignments/${id}/submission`, { text: 'x' })).statusCode).toBe(404)
     expect((await w.admin.post(`${c.base}/submissions/${sid}/grade`, { grade: 10 })).statusCode).toBe(200)
+  })
+})
+
+describe('teacher categories', () => {
+  it('lets a teacher author only in their own category', async () => {
+    const w = await world()
+    const c = await course(w) // created by the Science teacher, so it is a Science course
+    const art = await createCategory(app, w.A.id, 'Art')
+    // The course takes the teacher's category automatically.
+    expect((await w.teacher.get(`${c.base}/courses/${c.id}`)).json().course.categoryId).toBe(w.science.id)
+    // Moving it to another category is refused, and so is creating a course elsewhere.
+    expect((await w.teacher.patch(`${c.base}/courses/${c.id}`, { categoryId: art.id })).statusCode).toBe(403)
+    expect((await w.teacher.post(`${c.base}/courses`, { title: 'Painting', categoryId: art.id })).statusCode).toBe(403)
+    // An administrator puts the course in Art; now the Science teacher can no longer author in it.
+    expect((await w.admin.patch(`${c.base}/courses/${c.id}`, { categoryId: art.id })).statusCode).toBe(200)
+    const blocked = await w.teacher.post(`${c.base}/courses/${c.id}/exams`, { title: 'Midterm' })
+    expect(blocked.statusCode).toBe(403)
+    expect(blocked.json().error.code).toBe('CATEGORY_MISMATCH')
+    expect((await w.teacher.post(`${c.base}/courses/${c.id}/assignments`, { title: 'Homework', instructions: 'x', maxPoints: 10 })).statusCode).toBe(403)
+    // Administrators are never restricted.
+    expect((await w.admin.post(`${c.base}/courses/${c.id}/exams`, { title: 'Admin exam' })).statusCode).toBe(201)
+  })
+
+  it('needs an assigned category before a teacher can author', async () => {
+    const w = await world()
+    const c = await course(w)
+    // teacher2 has no category and cannot even manage this course, so use an admin-assigned course.
+    await w.admin.patch(`${c.base}/courses/${c.id}`, { instructorId: (await w.teacher2.get('/auth/me')).json().user.id })
+    const res = await w.teacher2.post(`${c.base}/courses/${c.id}/exams`, { title: 'Quiz' })
+    expect(res.statusCode).toBe(403)
+    expect(res.json().error.code).toBe('CATEGORY_REQUIRED')
+  })
+
+  it('lets an admin set a teacher category, and rejects other institutions categories', async () => {
+    const w = await world()
+    const art = await createCategory(app, w.A.id, 'Art')
+    const foreign = await createCategory(app, w.B.id, 'Business')
+    const members = (await w.admin.get(`/institutions/${w.A.id}/members?role=instructor`)).json().data as { userId: string; email: string; categoryName: string | null }[]
+    const t2 = members.find((m) => m.email === 'teacher2@a.dev')!
+    expect(t2.categoryName).toBeNull()
+    expect((await w.admin.patch(`/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: foreign.id })).statusCode).toBe(422)
+    expect((await w.admin.patch(`/institutions/${w.A.id}/members/${t2.userId}`, { categoryId: art.id })).statusCode).toBe(200)
+    const after = (await w.admin.get(`/institutions/${w.A.id}/members?role=instructor`)).json().data as { email: string; categoryName: string | null }[]
+    expect(after.find((m) => m.email === 'teacher2@a.dev')!.categoryName).toBe('Art')
   })
 })

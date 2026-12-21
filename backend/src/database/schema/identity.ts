@@ -51,6 +51,19 @@ export const institutions = pgTable(
   (t) => [uniqueIndex('institutions_slug_unique').on(t.slug)],
 )
 
+/** Subject areas (IT, Business, ...). Courses and instructors belong to one. */
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    institutionId: uuid('institution_id').notNull().references(() => institutions.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex('categories_institution_slug_uq').on(t.institutionId, t.slug)],
+)
+
 /** Membership: which role a user has inside one institution. One role per user per institution. */
 export const institutionUser = pgTable(
   'institution_user',
@@ -64,6 +77,8 @@ export const institutionUser = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     role: membershipRole('role').notNull(),
     status: membershipStatus('status').notNull().default('active'),
+    // The subject area a teacher works in. Instructors may only author assessments in courses of this category.
+    categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
     ...timestamps,
   },
   (t) => [
@@ -82,6 +97,7 @@ export const invitations = pgTable(
       .references(() => institutions.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
     role: membershipRole('role').notNull(),
+    categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'set null' }),
     // Only a SHA-256 of the token is stored; the raw token exists only in the invitation link.
     tokenHash: text('token_hash').notNull(),
     invitedBy: uuid('invited_by').references(() => users.id, { onDelete: 'set null' }),

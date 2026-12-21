@@ -6,7 +6,7 @@ import { generateToken, hashToken, PasswordService } from '../../common/security
 import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 import { DB, type Database } from '../../database/database.module.js'
-import { authTokens, institutions, institutionUser, users } from '../../database/schema/index.js'
+import { authTokens, categories, institutions, institutionUser, users } from '../../database/schema/index.js'
 import { REDIS } from '../../redis/redis.module.js'
 import { AuditService } from '../audit/audit.service.js'
 import { MailerService } from '../notifications/mailer.service.js'
@@ -97,9 +97,12 @@ export class AuthService {
         institutionStatus: institutions.status,
         role: institutionUser.role,
         membershipStatus: institutionUser.status,
+        categoryId: institutionUser.categoryId,
+        categoryName: categories.name,
       })
       .from(institutionUser)
       .innerJoin(institutions, eq(institutions.id, institutionUser.institutionId))
+      .leftJoin(categories, eq(categories.id, institutionUser.categoryId))
       .where(and(eq(institutionUser.userId, user.id), isNull(institutions.deletedAt)))
       .orderBy(institutions.name)
     return { user: publicUser(user), memberships, csrfToken: csrf }

@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { DB, type Database } from '../src/database/database.module.js'
 import { courses } from '../src/database/schema/index.js'
-import { addMember, createInstitution, createUser, loggedIn, resetState, startApp } from './helpers.js'
+import { addMember, createCategory, createInstitution, createUser, loggedIn, resetState, startApp } from './helpers.js'
 
 let app: NestFastifyApplication
 beforeAll(async () => { app = await startApp() })
@@ -13,15 +13,16 @@ beforeEach(async () => { await resetState(app) })
 async function world() {
   const A = await createInstitution(app, 'Alpha Academy')
   const B = await createInstitution(app, 'Beta College')
-  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student') => addMember(app, inst.id, (await createUser(app, email)).id, role)
+  const science = await createCategory(app, A.id, 'Science')
+  const mk = async (email: string, inst: { id: string }, role: 'institution_admin' | 'instructor' | 'student', categoryId?: string) => addMember(app, inst.id, (await createUser(app, email)).id, role, categoryId)
   await mk('admin@a.dev', A, 'institution_admin')
-  await mk('teacher@a.dev', A, 'instructor')
+  await mk('teacher@a.dev', A, 'instructor', science.id)
   await mk('teacher2@a.dev', A, 'instructor')
   await mk('s1@a.dev', A, 'student')
   await mk('s2@a.dev', A, 'student')
   await mk('admin@b.dev', B, 'institution_admin')
   return {
-    A, base: `/institutions/${A.id}`,
+    A, science, base: `/institutions/${A.id}`,
     admin: await loggedIn(app, 'admin@a.dev'), teacher: await loggedIn(app, 'teacher@a.dev'), teacher2: await loggedIn(app, 'teacher2@a.dev'),
     s1: await loggedIn(app, 's1@a.dev'), s2: await loggedIn(app, 's2@a.dev'), adminB: await loggedIn(app, 'admin@b.dev'),
   }

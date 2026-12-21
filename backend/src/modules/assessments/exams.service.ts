@@ -5,7 +5,7 @@ import { AppException } from '../../common/http.js'
 import { DB, type Database } from '../../database/database.module.js'
 import { examAttempts, examOptions, examQuestions, exams, users } from '../../database/schema/index.js'
 import { AuditService } from '../audit/audit.service.js'
-import { type Ctx, courseForManage, courseForView, isStaff, notFound } from './access.js'
+import { type Ctx, courseForAuthor, courseForManage, courseForView, isStaff, notFound } from './access.js'
 import type { createExamSchema, questionSchema, submitAttemptSchema, updateExamSchema } from './schemas.js'
 
 type Exam = typeof exams.$inferSelect
@@ -32,7 +32,7 @@ export class ExamsService {
   }
   private async examForManage(c: Ctx, id: string) {
     const e = await this.exam(c, id)
-    await courseForManage(this.db, c, e.courseId)
+    await courseForAuthor(this.db, c, e.courseId)
     return e
   }
 
@@ -55,7 +55,7 @@ export class ExamsService {
   }
 
   async create(c: Ctx, courseId: string, body: z.infer<typeof createExamSchema>) {
-    await courseForManage(this.db, c, courseId)
+    await courseForAuthor(this.db, c, courseId)
     const [row] = await this.db.insert(exams).values({ institutionId: c.t.institution.id, courseId, ...body }).returning()
     await this.audit.log({ actorUserId: c.userId, institutionId: c.t.institution.id, action: 'exam.created', entityType: 'exam', entityId: row!.id, ip: c.ip })
     return { exam: row! }

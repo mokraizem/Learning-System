@@ -9,6 +9,7 @@ import { InstitutionsService } from './institutions.service.js'
 import { PlatformService } from './platform.service.js'
 import {
   acceptInvitationSchema,
+  addMemberSchema,
   auditQuery,
   createInstitutionSchema,
   inviteSchema,
@@ -74,6 +75,22 @@ export class PlatformController {
     return { institution: await this.institutions.getForPlatform(id) }
   }
 
+  /** The super admin can put anyone into any institution. */
+  @Post('institutions/:id/members')
+  async addMember(@Param('id', uuid) id: string, @Body(new ZodPipe(addMemberSchema)) body: z.infer<typeof addMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
+    return this.institutions.addMember(await this.institutions.requireInstitution(id), body, user.id, req.ip)
+  }
+
+  @Get('institutions/:id/categories')
+  async categories(@Param('id', uuid) id: string) {
+    return { data: await this.institutions.categoriesOf(id) }
+  }
+
+  @Get('institutions/:id/members')
+  members(@Param('id', uuid) id: string, @Query(new ZodPipe(memberListQuery)) q: z.infer<typeof memberListQuery>) {
+    return this.institutions.members(id, q)
+  }
+
   @Get('users')
   users(@Query(new ZodPipe(userListQuery)) q: z.infer<typeof userListQuery>) {
     return this.platform.users(q)
@@ -124,7 +141,13 @@ export class TenantController {
   @Patch('members/:userId')
   async updateMember(@Tenant() t: TenantContext, @Param('userId', uuid) userId: string, @Body(new ZodPipe(updateMemberSchema)) body: z.infer<typeof updateMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
     const member = await this.institutions.updateMember(t.institution.id, userId, body, user.id, req.ip)
-    return { member: { userId: member.userId, role: member.role, status: member.status } }
+    return { member: { userId: member.userId, role: member.role, status: member.status, categoryId: member.categoryId } }
+  }
+
+  @TenantAccess('institution_admin')
+  @Post('members')
+  async addMember(@Tenant() t: TenantContext, @Body(new ZodPipe(addMemberSchema)) body: z.infer<typeof addMemberSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
+    return this.institutions.addMember(t.institution, body, user.id, req.ip)
   }
 
   @TenantAccess('institution_admin')
@@ -136,7 +159,7 @@ export class TenantController {
   @TenantAccess('institution_admin')
   @Post('invitations')
   async invite(@Tenant() t: TenantContext, @Body(new ZodPipe(inviteSchema)) body: z.infer<typeof inviteSchema>, @CurrentUser() user: User, @Req() req: FastifyRequest) {
-    return { invitation: await this.institutions.invite(t.institution, body.email, body.role, user.id, req.ip) }
+    return { invitation: await this.institutions.invite(t.institution, body.email, body.role, user.id, req.ip, body.categoryId) }
   }
 
   @TenantAccess('institution_admin')

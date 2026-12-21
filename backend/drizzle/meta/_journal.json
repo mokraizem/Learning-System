@@ -43,6 +43,13 @@
       "when": 1797858364838,
       "tag": "0005_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797861541374,
+      "tag": "0006_teacher_category",
+      "breakpoints": true
     }
   ]
 }

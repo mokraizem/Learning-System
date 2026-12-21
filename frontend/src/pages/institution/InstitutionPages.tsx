@@ -5,10 +5,11 @@ import { Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 import { useInstitution } from '../../components/AppLayout'
+import { AddMemberModal } from '../../components/AddMemberModal'
 import { HeroHeader, LiveBadge } from '../../components/fx'
 import {
   Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, FormError, formatDate, formatDateTime, Input, Loading,
-  Modal, PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Td, Th, useDebounced, useToast,
+  PageHeader, Pagination, Select, StatCard, StatusBadge, Table, Td, Th, useDebounced, useToast,
 } from '../../components/ui'
 import { api, errorMessage, roleLabel, type Paged, type Role, type Status } from '../../lib/api'
 import { useAuth } from '../../lib/auth'
@@ -84,6 +85,8 @@ interface MemberRow {
   emailVerified: boolean
   role: Role
   status: Status
+  categoryId: string | null
+  categoryName: string | null
   joinedAt: string
 }
 interface InvitationRow {
@@ -91,60 +94,6 @@ interface InvitationRow {
   email: string
   role: Role
   expiresAt: string
-}
-
-const inviteSchema = z.object({
-  email: z.string().trim().min(1, 'Enter an email address').email('Enter a valid email address'),
-  role: z.enum(['institution_admin', 'instructor', 'student']),
-})
-
-function InviteModal({ open, onClose, institutionId }: { open: boolean; onClose: () => void; institutionId: string }) {
-  const qc = useQueryClient()
-  const toast = useToast()
-  const [serverError, setServerError] = useState<string | null>(null)
-  const form = useForm<z.infer<typeof inviteSchema>>({ resolver: zodResolver(inviteSchema), defaultValues: { email: '', role: 'student' } })
-  const close = () => {
-    form.reset()
-    setServerError(null)
-    onClose()
-  }
-  return (
-    <Modal open={open} title="Invite someone" onClose={close}>
-      <form
-        noValidate
-        className="space-y-4"
-        onSubmit={form.handleSubmit(async (v) => {
-          setServerError(null)
-          try {
-            await api.post(`/institutions/${institutionId}/invitations`, v)
-            await qc.invalidateQueries({ queryKey: ['inst', institutionId] })
-            toast.success(`Invitation sent to ${v.email}`)
-            close()
-          } catch (e) {
-            setServerError(errorMessage(e))
-          }
-        })}
-      >
-        <FormError message={serverError} />
-        <Field label="Email" error={form.formState.errors.email?.message}>
-          {(p) => <Input {...p} type="email" {...form.register('email')} />}
-        </Field>
-        <Field label="Role">
-          {(p) => (
-            <Select {...p} {...form.register('role')}>
-              <option value="student">Student</option>
-              <option value="instructor">Instructor</option>
-              <option value="institution_admin">Administrator</option>
-            </Select>
-          )}
-        </Field>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button variant="secondary" onClick={close}>Cancel</Button>
-          <Button type="submit" loading={form.formState.isSubmitting}>Send invitation</Button>
-        </div>
-      </form>
-    </Modal>
-  )
 }
 
 export function InstitutionMembersPage() {
@@ -168,6 +117,10 @@ export function InstitutionMembersPage() {
     queryFn: async () =>
       (await api.get<Paged<MemberRow>>(`/institutions/${id}/members`, { params: { page, search: debounced || undefined, role: role || undefined, status: status || undefined } })).data,
   })
+  const categories = useQuery({
+    queryKey: ['inst', id, 'categories'],
+    queryFn: async () => (await api.get<{ data: { id: string; name: string }[] }>(`/institutions/${id}/categories`)).data.data,
+  })
   const invitations = useQuery({
     queryKey: ['inst', id, 'invitations'],
     queryFn: async () => (await api.get<{ data: InvitationRow[] }>(`/institutions/${id}/invitations`)).data.data,
@@ -175,7 +128,7 @@ export function InstitutionMembersPage() {
 
   const refreshAll = () => qc.invalidateQueries({ queryKey: ['inst', id] })
   const patch = useMutation({
-    mutationFn: async (v: { userId: string; role?: Role; status?: Status }) => api.patch(`/institutions/${id}/members/${v.userId}`, { role: v.role, status: v.status }),
+    mutationFn: async (v: { userId: string; role?: Role; status?: Status; categoryId?: string | null }) => api.patch(`/institutions/${id}/members/${v.userId}`, { role: v.role, status: v.status, categoryId: v.categoryId }),
     onSuccess: async () => {
       await refreshAll()
       toast.success('Member updated')
@@ -195,7 +148,7 @@ export function InstitutionMembersPage() {
 
   return (
     <>
-      <PageHeader title="Members" description={`People who belong to ${inst.name}.`} actions={<Button onClick={() => setInviting(true)}>Invite someone</Button>} />
+      <PageHeader title="Members" description={`People who belong to ${inst.name}.`} actions={<Button onClick={() => setInviting(true)}>Add someone</Button>} />
 
       <Card>
         <div className="flex flex-wrap gap-3 border-b border-slate-200 p-4">
@@ -227,12 +180,12 @@ export function InstitutionMembersPage() {
         ) : members.isError ? (
           <ErrorState message={errorMessage(members.error)} onRetry={() => members.refetch()} />
         ) : members.data.data.length === 0 ? (
-          <EmptyState title="No members found" description={debounced || role || status ? 'Try a different search or filter.' : 'Invite people to get started.'} />
+          <EmptyState title="No members found" description={debounced || role || status ? 'Try a different search or filter.' : 'Add people to get started.'} />
         ) : (
           <>
             <Table>
               <thead className="bg-black/[0.02]">
-                <tr><Th>Member</Th><Th>Role</Th><Th>Status</Th><Th>Joined</Th><Th><span className="sr-only">Actions</span></Th></tr>
+                <tr><Th>Member</Th><Th>Role</Th><Th>Category</Th><Th>Status</Th><Th>Joined</Th><Th><span className="sr-only">Actions</span></Th></tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {members.data.data.map((m) => {
@@ -250,6 +203,19 @@ export function InstitutionMembersPage() {
                           <option value="instructor">Instructor</option>
                           <option value="student">Student</option>
                         </Select>
+                      </Td>
+                      <Td>
+                        {m.role === 'student' ? (
+                          <span className="text-slate-400">&mdash;</span>
+                        ) : (
+                          <>
+                            <label className="sr-only" htmlFor={`cat-${m.userId}`}>Category for {m.name}</label>
+                            <Select id={`cat-${m.userId}`} className="w-40" value={m.categoryId ?? ''} disabled={patch.isPending} onChange={(e) => patch.mutate({ userId: m.userId, categoryId: e.target.value || null })}>
+                              <option value="">No category</option>
+                              {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                            </Select>
+                          </>
+                        )}
                       </Td>
                       <Td><StatusBadge status={m.status} /></Td>
                       <Td>{formatDate(m.joinedAt)}</Td>
@@ -293,7 +259,7 @@ export function InstitutionMembersPage() {
         )}
       </Card>
 
-      <InviteModal open={inviting} onClose={() => setInviting(false)} institutionId={id} />
+      <AddMemberModal open={inviting} onClose={() => setInviting(false)} membersUrl={`/institutions/${id}/members`} categoriesUrl={`/institutions/${id}/categories`} institutionName={inst.name} invalidate={['inst', id]} />
       <ConfirmDialog
         open={!!toggling}
         danger={toggling?.status === 'active'}
