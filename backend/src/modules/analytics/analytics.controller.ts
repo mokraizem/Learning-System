@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ZodPipe } from '../../common/http.js'
 import type { users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
-import { CurrentUser, Tenant, TenantAccess } from '../identity/access.js'
+import { CurrentUser, PlatformAdmin, Tenant, TenantAccess } from '../identity/access.js'
 import { AnalyticsService } from './analytics.service.js'
 
 type User = typeof users.$inferSelect
@@ -17,4 +17,13 @@ export class AnalyticsController {
   overview(@Tenant() t: TenantContext, @CurrentUser() u: User, @Query(new ZodPipe(query)) q: z.infer<typeof query>) {
     return this.svc.overview({ t, userId: u.id }, q.days)
   }
+}
+
+@PlatformAdmin()
+@Controller('platform/analytics')
+export class PlatformAnalyticsController {
+  constructor(private readonly svc: AnalyticsService) {}
+
+  @Get()
+  overview(@Query(new ZodPipe(query)) q: z.infer<typeof query>) { return this.svc.platform(q.days) }
 }

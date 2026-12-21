@@ -102,6 +102,7 @@ export function AppLayout() {
     { to: '/platform', label: 'Overview', end: true },
     { to: '/platform/institutions', label: 'Institutions' },
     { to: '/platform/users', label: 'Users' },
+    { to: '/platform/analytics', label: 'Analytics' },
     { to: '/platform/billing', label: 'Billing' },
     { to: '/platform/audit', label: 'Audit log' },
   ]

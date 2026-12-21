@@ -106,4 +106,60 @@ export class AnalyticsService {
       quietLearners: quiet.map((r) => ({ userId: r.user_id, name: r.name, email: r.email, courseId: r.course_id, courseTitle: r.course_title, lastActivity: r.last_activity, percent: r.percent })),
     }
   }
+
+  /** Whole-platform report for super admins. */
+  async platform(days: number) {
+    const q = async <T>(query: ReturnType<typeof sql>) => (await this.db.execute(query)).rows as T[]
+    const [t] = await q<{
+      institutions: number; users: number; students: number; courses: number; enrollments: number; completions: number
+      attempts: number; avg_score: number | null; certificates: number; active_learners: number
+    }>(sql`
+      select
+        (select count(*)::int from institutions where deleted_at is null) as institutions,
+        (select count(*)::int from users where deleted_at is null) as users,
+        (select count(distinct user_id)::int from institution_user where role = 'student' and status = 'active') as students,
+        (select count(*)::int from courses) as courses,
+        (select count(*)::int from enrollments where status <> 'dropped') as enrollments,
+        (select count(*)::int from enrollments where status = 'completed') as completions,
+        (select count(*)::int from exam_attempts where status = 'submitted') as attempts,
+        (select round(avg(score))::int from exam_attempts where status = 'submitted') as avg_score,
+        (select count(*)::int from certificates where revoked_at is null) as certificates,
+        (select count(distinct user_id)::int from lesson_progress where completed_at > now() - ${days + ' days'}::interval) as active_learners
+    `)
+    const timeline = await q<{ day: string; signups: number; enrollments: number; lessons: number }>(sql`
+      with d as (select generate_series(current_date - ${days - 1}::int, current_date, interval '1 day')::date as day)
+      select to_char(d.day, 'YYYY-MM-DD') as day,
+        (select count(*)::int from users where deleted_at is null and created_at::date = d.day) as signups,
+        (select count(*)::int from enrollments where enrolled_at::date = d.day) as enrollments,
+        (select count(*)::int from lesson_progress where completed_at::date = d.day) as lessons
+      from d order by d.day`)
+    const inst = await q<{ id: string; name: string; status: string; plan: string; students: number; courses: number; enrollments: number; completions: number; last_activity: string | null }>(sql`
+      select i.id, i.name, i.status,
+        coalesce((select p.name from subscriptions s join plans p on p.id = s.plan_id where s.institution_id = i.id and s.status = 'active'), 'Free') as plan,
+        (select count(*)::int from institution_user m where m.institution_id = i.id and m.role = 'student' and m.status = 'active') as students,
+        (select count(*)::int from courses c where c.institution_id = i.id) as courses,
+        (select count(*)::int from enrollments e where e.institution_id = i.id and e.status <> 'dropped') as enrollments,
+        (select count(*)::int from enrollments e where e.institution_id = i.id and e.status = 'completed') as completions,
+        (select max(lp.completed_at) from lesson_progress lp where lp.institution_id = i.id) as last_activity
+      from institutions i where i.deleted_at is null order by students desc, i.name limit 50`)
+    const top = await q<{ id: string; title: string; institution_name: string; enrolled: number; completed: number }>(sql`
+      select c.id, c.title, i.name as institution_name,
+        count(e.id) filter (where e.status <> 'dropped')::int as enrolled,
+        count(e.id) filter (where e.status = 'completed')::int as completed
+      from courses c join institutions i on i.id = c.institution_id and i.deleted_at is null
+      left join enrollments e on e.course_id = c.id
+      group by c.id, i.name order by enrolled desc, c.title limit 8`)
+    const pct = (a: number, b: number) => (b === 0 ? null : Math.round((a / b) * 100))
+    const x = t!
+    return {
+      days,
+      totals: {
+        institutions: x.institutions, users: x.users, students: x.students, courses: x.courses, enrollments: x.enrollments, completions: x.completions,
+        completionRate: pct(x.completions, x.enrollments), examAttempts: x.attempts, averageExamScore: x.avg_score, certificates: x.certificates, activeLearners: x.active_learners,
+      },
+      timeline,
+      institutions: inst.map((r) => ({ id: r.id, name: r.name, status: r.status, plan: r.plan, students: r.students, courses: r.courses, enrollments: r.enrollments, completionRate: pct(r.completions, r.enrollments), lastActivity: r.last_activity })),
+      topCourses: top.map((r) => ({ id: r.id, title: r.title, institutionName: r.institution_name, enrolled: r.enrolled, completionRate: pct(r.completed, r.enrolled) })),
+    }
+  }
 }

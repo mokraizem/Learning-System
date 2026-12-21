@@ -5,6 +5,7 @@ import { ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
 import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/AuthPages'
 import { AssignmentPage, ExamPage } from './pages/assessments/AssessmentsPages'
+import { PlatformAnalyticsPage } from './pages/analytics/PlatformAnalyticsPage'
 import { AnalyticsPage } from './pages/analytics/AnalyticsPage'
 import { BillingPage, PlatformBillingPage } from './pages/billing/BillingPages'
 import { CertificatePage, MyCertificatesPage, VerifyPage } from './pages/certificates/CertificatesPages'
@@ -46,6 +47,7 @@ export default function App() {
                     <Route path="institutions" element={<PlatformInstitutionsPage />} />
                     <Route path="users" element={<PlatformUsersPage />} />
                     <Route path="audit" element={<PlatformAuditPage />} />
+                    <Route path="analytics" element={<PlatformAnalyticsPage />} />
                     <Route path="billing" element={<PlatformBillingPage />} />
                   </Route>
 
