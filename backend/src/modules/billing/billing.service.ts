@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
 import { AppException } from '../../common/http.js'
 import { DB, type Database } from '../../database/database.module.js'
-import { courses, institutions, institutionUser, invitations, invoices, plans, subscriptions } from '../../database/schema/index.js'
+import { courses, institutions, institutionUser, invitations, invoices, plans, platformSettings, subscriptions } from '../../database/schema/index.js'
 import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 import { AuditService } from '../audit/audit.service.js'
@@ -30,6 +30,21 @@ export class BillingService {
     private readonly paypal: PayPalService,
     @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** Instructions (bank / wallet details) the super admin wrote for paying by transfer. Empty = manual payment off. */
+  async paymentInstructions(): Promise<string> {
+    const [row] = await this.db.select().from(platformSettings).where(eq(platformSettings.key, 'payment_instructions')).limit(1)
+    return row?.value.trim() ?? ''
+  }
+
+  async setPaymentInstructions(actorId: string, value: string, ip?: string) {
+    await this.db
+      .insert(platformSettings)
+      .values({ key: 'payment_instructions', value: value.trim() })
+      .onConflictDoUpdate({ target: platformSettings.key, set: { value: value.trim(), updatedAt: new Date() } })
+    await this.audit.log({ actorUserId: actorId, action: 'platform.payment_instructions_updated', ip })
+    return { paymentInstructions: value.trim() }
+  }
 
   private async freePlan() {
     const [p] = await this.db.select().from(plans).where(eq(plans.code, 'free')).limit(1)
@@ -75,13 +90,14 @@ export class BillingService {
   }
 
   async overview(institutionId: string) {
-    const [{ plan, sub }, usage, all, inv] = await Promise.all([
+    const [{ plan, sub }, usage, all, inv, instructions] = await Promise.all([
       this.planFor(institutionId),
       this.usage(institutionId),
       this.db.select().from(plans).where(eq(plans.active, true)).orderBy(asc(plans.position)),
       this.db.select().from(invoices).where(eq(invoices.institutionId, institutionId)).orderBy(desc(invoices.issuedAt)).limit(50),
+      this.paymentInstructions(),
     ])
-    return { plan: planView(plan), currentPeriodEnd: sub?.currentPeriodEnd ?? null, usage, plans: all.map(planView), invoices: inv, payments: { paypal: this.paypal.enabled, mode: this.paypal.mode } }
+    return { plan: planView(plan), currentPeriodEnd: sub?.currentPeriodEnd ?? null, usage, plans: all.map(planView), invoices: inv, payments: { paypal: this.paypal.enabled, mode: this.paypal.mode, manual: instructions ? { instructions } : null } }
   }
 
   async changePlan(c: Ctx, code: string) {
@@ -98,8 +114,8 @@ export class BillingService {
     const paid = target.priceCents > 0
     const invoiceNumber = () => `INV-${new Date().toISOString().slice(0, 7).replace('-', '')}-${randomBytes(3).toString('hex').toUpperCase()}`
 
-    // Online payments on: a paid plan is only switched on once the invoice is paid.
-    if (paid && this.paypal.enabled) {
+    // Online or manual payments on: a paid plan is only switched on once the invoice is paid.
+    if (paid && (this.paypal.enabled || (await this.paymentInstructions()))) {
       const checkoutInvoiceId = await this.db.transaction(async (tx) => {
         // Replace any unpaid plan invoice from an earlier attempt.
         await tx.update(invoices).set({ status: 'void' }).where(and(eq(invoices.institutionId, c.institutionId), eq(invoices.status, 'open'), sql`${invoices.planCode} is not null`))
@@ -160,7 +176,10 @@ export class BillingService {
       .orderBy(desc(invoices.issuedAt))
       .limit(100)
     const onFree = total - subs.filter((s) => s.code !== 'free').reduce((a, s) => a + s.count, 0)
+    const instructions = await this.paymentInstructions()
     return {
+      paymentInstructions: instructions,
+      awaitingReview: rows.filter((r) => r.invoice.status === 'open' && r.invoice.paymentSubmittedAt).length,
       summary: {
         monthlyRecurringCents: paidSubs.reduce((a, s) => a + s.price * s.count, 0),
         openCents: sums?.open ?? 0,
@@ -205,6 +224,32 @@ export class BillingService {
       throw new AppException(409, 'INVOICE_CLOSED', `This invoice is already ${exists.status}`)
     }
     await this.audit.log({ actorUserId: actorId, institutionId: row.institutionId, action: `invoice.${to}`, entityType: 'invoice', entityId: id, metadata: { amount: money(row.amountCents, row.currency) }, ip })
+    return { invoice: row }
+  }
+
+  // ------------------------------------------------------------- manual payment
+  /** The customer says they paid by bank or wallet transfer. The invoice stays open until the super admin confirms it. */
+  async submitManualPayment(c: Ctx, invoiceId: string, input: { method: string; reference: string; note?: string }) {
+    if (!(await this.paymentInstructions())) throw new AppException(409, 'MANUAL_PAYMENT_OFF', 'Payment by transfer is not set up')
+    const inv = await this.openInvoice(c.institutionId, invoiceId)
+    if (inv.status !== 'open') throw new AppException(409, 'INVOICE_CLOSED', `This invoice is already ${inv.status}`)
+    await this.db
+      .update(invoices)
+      .set({ paymentReference: input.reference, paymentNote: `${input.method}${input.note ? ` — ${input.note}` : ''}`, paymentSubmittedAt: new Date() })
+      .where(and(eq(invoices.id, inv.id), eq(invoices.status, 'open')))
+    await this.audit.log({ actorUserId: c.userId, institutionId: c.institutionId, action: 'invoice.payment_submitted', entityType: 'invoice', entityId: inv.id, metadata: { method: input.method }, ip: c.ip })
+    return this.overview(c.institutionId)
+  }
+
+  /** The super admin could not find the transfer: the proof is cleared and the invoice stays open. */
+  async rejectManualPayment(actorId: string, id: string, ip?: string) {
+    const [row] = await this.db
+      .update(invoices)
+      .set({ paymentReference: null, paymentNote: null, paymentSubmittedAt: null })
+      .where(and(eq(invoices.id, id), eq(invoices.status, 'open')))
+      .returning()
+    if (!row) throw notFound('Open invoice')
+    await this.audit.log({ actorUserId: actorId, institutionId: row.institutionId, action: 'invoice.payment_rejected', entityType: 'invoice', entityId: id, ip })
     return { invoice: row }
   }
 

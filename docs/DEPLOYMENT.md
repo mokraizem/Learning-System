@@ -64,7 +64,7 @@ Health checks:
 
 ## 7. Known limits
 
-- **PayPal only, one-off payments.** A paid plan lasts 30 days from payment. There is no automatic renewal or reminder yet: an institution pays a new invoice by choosing the plan again. Refunds are done in the PayPal dashboard and the invoice is then voided by hand.
+- **Payments are one-off.** PayPal (optional, not available in every country) and payment by bank or wallet transfer (section 9). A paid plan lasts 30 days from payment. There is no automatic renewal or reminder yet: an institution pays a new invoice by choosing the plan again. Refunds are done in the PayPal dashboard and the invoice is then voided by hand.
 - **No file uploads.** Lessons are text, video links or web links. Avatars and attachments need private object storage.
 - **Email needs SMTP** (see above).
 - **Changing a member's role to student** does not check the plan's student limit. Invitations do.
@@ -85,3 +85,14 @@ Paid plans are charged through PayPal Checkout (Orders v2). With PayPal set up, 
 5. To take real money, switch to the **Live** tab, create a live app, and replace both values with the live Client ID and Secret. Set `PAYPAL_MODE=live` and redeploy.
 
 `APP_URL` must be your public https address, because PayPal sends the payer back to `APP_URL/i/<institution>/billing`.
+
+## 9. Payment by bank or wallet transfer (no payment provider needed)
+
+For places where PayPal and Stripe are not available, such as Gaza. No keys or secrets are involved.
+
+1. Sign in as the super admin, open **Billing**, and write your bank or wallet details in **How customers pay** (for example Bank of Palestine account and name, Jawwal Pay or PalPay number). Save. Leaving it empty turns this option off.
+2. From then on, choosing a paid plan creates an invoice and shows those details. The plan stays as it was until you confirm payment.
+3. The customer pays, then enters how they paid and the transfer reference. The invoice shows "awaiting confirmation" and the super admin's Billing page shows how many are waiting.
+4. Check your bank or wallet for the transfer. **Confirm payment** switches the plan on for 30 days. **Not received** clears the reference and keeps the invoice open.
+
+It works alongside PayPal: if both are set up, the customer sees both options.

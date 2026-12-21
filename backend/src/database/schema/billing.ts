@@ -51,6 +51,17 @@ export const invoices = pgTable(
     paymentMethod: text('payment_method'),
     paypalOrderId: text('paypal_order_id'),
     paypalCaptureId: text('paypal_capture_id'),
+    // Manual payment: what the customer says they sent (bank transfer, wallet...). The super admin verifies it.
+    paymentReference: text('payment_reference'),
+    paymentNote: text('payment_note'),
+    paymentSubmittedAt: timestamp('payment_submitted_at', { withTimezone: true }),
   },
   (t) => [uniqueIndex('invoices_number_uq').on(t.number), uniqueIndex('invoices_paypal_capture_uq').on(t.paypalCaptureId), index('invoices_institution_idx').on(t.institutionId, t.issuedAt)],
 )
+
+/** Small key/value store for platform-wide settings edited by the super admin (for example payment instructions). */
+export const platformSettings = pgTable('platform_settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})

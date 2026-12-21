@@ -20,7 +20,7 @@ export async function startApp(): Promise<NestFastifyApplication> {
 
 export async function resetState(app: NestFastifyApplication) {
   const db = app.get<Database>(DB)
-  await db.execute(sql`truncate table invoices, subscriptions, certificates, submissions, assignments, exam_attempts, exam_options, exam_questions, exams, lesson_progress, enrollments, lessons, sections, courses, categories, audit_logs, auth_tokens, invitations, institution_user, institutions, users restart identity cascade`)
+  await db.execute(sql`truncate table platform_settings, invoices, subscriptions, certificates, submissions, assignments, exam_attempts, exam_options, exam_questions, exams, lesson_progress, enrollments, lessons, sections, courses, categories, audit_logs, auth_tokens, invitations, institution_user, institutions, users restart identity cascade`)
   await app.get<Redis>(REDIS).flushdb()
   app.get(MailerService).outbox.length = 0
 }
@@ -51,7 +51,7 @@ export class Client {
     }
   }
 
-  async req(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, body?: unknown, opts: { csrf?: boolean | string } = {}) {
+  async req(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, body?: unknown, opts: { csrf?: boolean | string } = {}) {
     const headers: Record<string, string> = {}
     if (this.cookies.size) headers.cookie = [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; ')
     if (opts.csrf !== false) {
@@ -65,6 +65,7 @@ export class Client {
   get = (url: string) => this.req('GET', url)
   post = (url: string, body?: unknown, opts?: { csrf?: boolean | string }) => this.req('POST', url, body, opts)
   patch = (url: string, body?: unknown) => this.req('PATCH', url, body)
+  put = (url: string, body?: unknown) => this.req('PUT', url, body)
   del = (url: string) => this.req('DELETE', url)
 
   async login(email: string, password = PASSWORD) {
