@@ -16,7 +16,7 @@ Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
 | 6 | Certificates | Done |
 | 7 | Billing | **Done.** Free/Pro/Enterprise plans, course and student limits, invoices settled by the platform admin. No card processor is connected. |
 | 8 | Analytics | **Done.** Institution report: totals, daily activity chart, per-course progress and exam results, exam pass rates, learners gone quiet, CSV export. Instructors see only their courses. 88 backend tests pass. |
-| 9 | Production readiness | Not started |
+| 9 | Production readiness | **Done.** CI workflow, sign-in rate limiting, request ids and JSON logs, liveness check, startup warnings for unsafe settings, lazy-loaded pages and error screen, deployment guide with a go-live checklist: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). 95 backend and 16 frontend tests pass. |
 
 ## Prerequisites
 
@@ -76,7 +76,7 @@ The institution admin, instructor and student belong to "EduSphere Demo Academy"
 
 ### Backend environment variables
 
-`DATABASE_URL`, `REDIS_URL` (required); `APP_URL` (used in email links); `SMTP_URL` (optional; without it mails are logged, not sent); `MIGRATE_ON_BOOT` (default true); `SEED_DEMO_DATA` (default false); `SESSION_TTL_SECONDS`. See `backend/.env.example`.
+`DATABASE_URL`, `REDIS_URL` (required); `APP_URL` (used in email links); `SMTP_URL` (optional; without it mails are logged, not sent); `MIGRATE_ON_BOOT` (default true); `SEED_DEMO_DATA` (default false); `SESSION_TTL_SECONDS`, `AUTH_RATE_LIMIT`. See `backend/.env.example` and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Documentation
 

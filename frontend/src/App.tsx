@@ -1,19 +1,42 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AppLayout, HomeRedirect, InstitutionRoute, RequireAuth, RequireSuperAdmin } from './components/AppLayout'
-import { ToastProvider } from './components/ui'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { Loading, ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
-import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/AuthPages'
-import { AssignmentPage, ExamPage } from './pages/assessments/AssessmentsPages'
-import { PlatformAnalyticsPage } from './pages/analytics/PlatformAnalyticsPage'
-import { AnalyticsPage } from './pages/analytics/AnalyticsPage'
-import { BillingPage, PlatformBillingPage } from './pages/billing/BillingPages'
-import { CertificatePage, MyCertificatesPage, VerifyPage } from './pages/certificates/CertificatesPages'
-import { CourseDetailPage, CoursesPage, MyLearningPage } from './pages/courses/CoursesPages'
-import { InstitutionDashboardPage, InstitutionMembersPage, InstitutionSettingsPage } from './pages/institution/InstitutionPages'
-import { NotFoundPage, ProfilePage, WelcomePage } from './pages/Misc'
-import { PlatformAuditPage, PlatformDashboardPage, PlatformInstitutionsPage, PlatformUsersPage } from './pages/platform/PlatformPages'
-import { StatusPage } from './pages/StatusPage'
+
+/** Each page is its own download, so the first screen stays small. */
+const page = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })))
+const AcceptInvitationPage = page(() => import('./pages/auth/AuthPages'), 'AcceptInvitationPage')
+const ForgotPasswordPage = page(() => import('./pages/auth/AuthPages'), 'ForgotPasswordPage')
+const LoginPage = page(() => import('./pages/auth/AuthPages'), 'LoginPage')
+const RegisterPage = page(() => import('./pages/auth/AuthPages'), 'RegisterPage')
+const ResetPasswordPage = page(() => import('./pages/auth/AuthPages'), 'ResetPasswordPage')
+const VerifyEmailPage = page(() => import('./pages/auth/AuthPages'), 'VerifyEmailPage')
+const AssignmentPage = page(() => import('./pages/assessments/AssessmentsPages'), 'AssignmentPage')
+const ExamPage = page(() => import('./pages/assessments/AssessmentsPages'), 'ExamPage')
+const PlatformAnalyticsPage = page(() => import('./pages/analytics/PlatformAnalyticsPage'), 'PlatformAnalyticsPage')
+const AnalyticsPage = page(() => import('./pages/analytics/AnalyticsPage'), 'AnalyticsPage')
+const BillingPage = page(() => import('./pages/billing/BillingPages'), 'BillingPage')
+const PlatformBillingPage = page(() => import('./pages/billing/BillingPages'), 'PlatformBillingPage')
+const CertificatePage = page(() => import('./pages/certificates/CertificatesPages'), 'CertificatePage')
+const MyCertificatesPage = page(() => import('./pages/certificates/CertificatesPages'), 'MyCertificatesPage')
+const VerifyPage = page(() => import('./pages/certificates/CertificatesPages'), 'VerifyPage')
+const CourseDetailPage = page(() => import('./pages/courses/CoursesPages'), 'CourseDetailPage')
+const CoursesPage = page(() => import('./pages/courses/CoursesPages'), 'CoursesPage')
+const MyLearningPage = page(() => import('./pages/courses/CoursesPages'), 'MyLearningPage')
+const InstitutionDashboardPage = page(() => import('./pages/institution/InstitutionPages'), 'InstitutionDashboardPage')
+const InstitutionMembersPage = page(() => import('./pages/institution/InstitutionPages'), 'InstitutionMembersPage')
+const InstitutionSettingsPage = page(() => import('./pages/institution/InstitutionPages'), 'InstitutionSettingsPage')
+const NotFoundPage = page(() => import('./pages/Misc'), 'NotFoundPage')
+const ProfilePage = page(() => import('./pages/Misc'), 'ProfilePage')
+const WelcomePage = page(() => import('./pages/Misc'), 'WelcomePage')
+const PlatformAuditPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformAuditPage')
+const PlatformDashboardPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformDashboardPage')
+const PlatformInstitutionsPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformInstitutionsPage')
+const PlatformUsersPage = page(() => import('./pages/platform/PlatformPages'), 'PlatformUsersPage')
+const StatusPage = page(() => import('./pages/StatusPage'), 'StatusPage')
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -25,6 +48,8 @@ export default function App() {
       <ToastProvider>
         <BrowserRouter>
           <AuthProvider>
+            <ErrorBoundary>
+            <Suspense fallback={<Loading />}>
             <Routes>
               <Route path="/status" element={<StatusPage />} />
               <Route path="/verify" element={<VerifyPage />} />
@@ -70,6 +95,8 @@ export default function App() {
 
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </Suspense>
+            </ErrorBoundary>
           </AuthProvider>
         </BrowserRouter>
       </ToastProvider>
