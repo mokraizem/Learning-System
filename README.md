@@ -14,7 +14,8 @@ Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
 | 4 | Enrollment and learning | **Done.** Self-enrolment, instructor/admin enrolment, lesson progress, automatic completion, lesson content locked until enrolled, rosters, My learning page. 61 backend tests pass. |
 | 5 | Exams and assignments | Done |
 | 6 | Certificates | Done |
-| 7-9 | Billing, analytics, production readiness | Not started |
+| 7 | Billing | **Done.** Free/Pro/Enterprise plans, course and student limits, invoices settled by the platform admin. No card processor is connected. |
+| 8-9 | Analytics, production readiness | Not started |
 
 ## Prerequisites
 

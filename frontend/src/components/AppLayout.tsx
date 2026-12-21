@@ -102,6 +102,7 @@ export function AppLayout() {
     { to: '/platform', label: 'Overview', end: true },
     { to: '/platform/institutions', label: 'Institutions' },
     { to: '/platform/users', label: 'Users' },
+    { to: '/platform/billing', label: 'Billing' },
     { to: '/platform/audit', label: 'Audit log' },
   ]
   const base = institutionId ? `/i/${institutionId}` : ''
@@ -112,6 +113,7 @@ export function AppLayout() {
           { to: base, label: 'Dashboard', end: true },
           { to: `${base}/courses`, label: 'Courses' },
           { to: `${base}/members`, label: 'Members' },
+          { to: `${base}/billing`, label: 'Billing' },
           { to: `${base}/settings`, label: 'Settings' },
         ]
       : [

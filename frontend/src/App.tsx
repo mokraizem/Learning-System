@@ -5,6 +5,7 @@ import { ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
 import { AcceptInvitationPage, ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage, VerifyEmailPage } from './pages/auth/AuthPages'
 import { AssignmentPage, ExamPage } from './pages/assessments/AssessmentsPages'
+import { BillingPage, PlatformBillingPage } from './pages/billing/BillingPages'
 import { CertificatePage, MyCertificatesPage, VerifyPage } from './pages/certificates/CertificatesPages'
 import { CourseDetailPage, CoursesPage, MyLearningPage } from './pages/courses/CoursesPages'
 import { InstitutionDashboardPage, InstitutionMembersPage, InstitutionSettingsPage } from './pages/institution/InstitutionPages'
@@ -44,6 +45,7 @@ export default function App() {
                     <Route path="institutions" element={<PlatformInstitutionsPage />} />
                     <Route path="users" element={<PlatformUsersPage />} />
                     <Route path="audit" element={<PlatformAuditPage />} />
+                    <Route path="billing" element={<PlatformBillingPage />} />
                   </Route>
 
                   <Route path="i/:institutionId" element={<InstitutionRoute />}>
@@ -56,6 +58,7 @@ export default function App() {
                     <Route path="exams/:examId" element={<ExamPage />} />
                     <Route path="assignments/:assignmentId" element={<AssignmentPage />} />
                     <Route path="members" element={<InstitutionMembersPage />} />
+                    <Route path="billing" element={<BillingPage />} />
                     <Route path="settings" element={<InstitutionSettingsPage />} />
                   </Route>
                 </Route>
