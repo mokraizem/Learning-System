@@ -1,0 +1,38 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common'
+import type { FastifyRequest } from 'fastify'
+import { z } from 'zod'
+import { ZodPipe } from '../../common/http.js'
+import type { users } from '../../database/schema/index.js'
+import type { TenantContext } from '../../types/fastify.js'
+import { CurrentUser, PlatformAdmin, Tenant, TenantAccess } from '../identity/access.js'
+import { BillingService } from './billing.service.js'
+
+type User = typeof users.$inferSelect
+const uuid = new ParseUUIDPipe({ version: undefined })
+const planBody = z.object({ planCode: z.string().trim().min(1).max(40) })
+const statusQuery = z.object({ status: z.enum(['open', 'paid', 'void']).optional() })
+
+@Controller('institutions/:institutionId/billing')
+export class BillingController {
+  constructor(private readonly svc: BillingService) {}
+
+  @TenantAccess('institution_admin') @Get()
+  overview(@Tenant() t: TenantContext) { return this.svc.overview(t.institution.id) }
+  @TenantAccess('institution_admin') @HttpCode(200) @Post('plan')
+  change(@Tenant() t: TenantContext, @CurrentUser() u: User, @Req() r: FastifyRequest, @Body(new ZodPipe(planBody)) b: z.infer<typeof planBody>) {
+    return this.svc.changePlan({ institutionId: t.institution.id, userId: u.id, ip: r.ip }, b.planCode)
+  }
+}
+
+@PlatformAdmin()
+@Controller('platform/billing')
+export class PlatformBillingController {
+  constructor(private readonly svc: BillingService) {}
+
+  @Get()
+  overview(@Query(new ZodPipe(statusQuery)) q: z.infer<typeof statusQuery>) { return this.svc.platformOverview(q.status) }
+  @HttpCode(200) @Post('invoices/:id/pay')
+  pay(@Param('id', uuid) id: string, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.settleInvoice(u.id, id, 'paid', r.ip) }
+  @HttpCode(200) @Post('invoices/:id/void')
+  void(@Param('id', uuid) id: string, @CurrentUser() u: User, @Req() r: FastifyRequest) { return this.svc.settleInvoice(u.id, id, 'void', r.ip) }
+}

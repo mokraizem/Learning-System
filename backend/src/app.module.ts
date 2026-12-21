@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import { TenantCacheModule } from './common/tenant-cache.js'
 import { ConfigModule } from './config/config.module.js'
 import { DatabaseModule } from './database/database.module.js'
+import { BillingModule } from './modules/billing/billing.module.js'
 import { AuditModule } from './modules/audit/audit.service.js'
 import { CoursesModule } from './modules/courses/courses.module.js'
 import { EnrollmentsModule } from './modules/enrollments/enrollments.module.js'
@@ -29,6 +30,7 @@ import { RedisModule } from './redis/redis.module.js'
     EnrollmentsModule,
     AssessmentsModule,
     CertificatesModule,
+    BillingModule,
     HealthModule,
   ],
 })

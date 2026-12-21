@@ -36,6 +36,13 @@
       "when": 1797857241471,
       "tag": "0004_certificates",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797858364838,
+      "tag": "0005_billing",
+      "breakpoints": true
     }
   ]
 }

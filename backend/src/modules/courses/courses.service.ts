@@ -7,6 +7,7 @@ import { DB, type Database } from '../../database/database.module.js'
 import { categories, courses, enrollments, institutionUser, lessons, sections, users } from '../../database/schema/index.js'
 import type { TenantContext } from '../../types/fastify.js'
 import { AuditService } from '../audit/audit.service.js'
+import { BillingService } from '../billing/billing.service.js'
 import type {
   categorySchema,
   courseListQuery,
@@ -29,6 +30,7 @@ export class CoursesService {
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly billing: BillingService,
   ) {}
 
   // ----------------------------------------------------------------- helpers
@@ -164,6 +166,7 @@ export class CoursesService {
     const instructorId = this.isAdmin(c.t) ? (body.instructorId === undefined ? c.userId : body.instructorId) : c.userId
     await this.assertCategory(institutionId, body.categoryId)
     await this.assertTeacher(institutionId, instructorId)
+    await this.billing.assertCanAddCourse(institutionId)
     const base = slugify(body.title)
     for (let attempt = 0; attempt < 5; attempt++) {
       const slug = attempt === 0 ? base : `${base}-${randomBytes(2).toString('hex')}`

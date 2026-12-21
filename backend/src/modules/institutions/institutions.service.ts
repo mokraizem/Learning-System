@@ -8,6 +8,7 @@ import type { Env } from '../../config/env.js'
 import { DB, type Database } from '../../database/database.module.js'
 import { auditLogs, institutions, institutionUser, invitations, users } from '../../database/schema/index.js'
 import { AuditService } from '../audit/audit.service.js'
+import { BillingService } from '../billing/billing.service.js'
 import { MailerService } from '../notifications/mailer.service.js'
 
 type Role = (typeof institutionUser.$inferSelect)['role']
@@ -35,6 +36,7 @@ export class InstitutionsService {
     private readonly audit: AuditService,
     private readonly mailer: MailerService,
     private readonly cache: TenantCache,
+    private readonly billing: BillingService,
   ) {}
 
   /* ---------------------------------------------------------------- platform */
@@ -260,6 +262,7 @@ export class InstitutionsService {
       .where(and(eq(institutionUser.institutionId, institution.id), sql`lower(${users.email}) = ${emailAddress}`))
       .limit(1)
     if (existing) throw new AppException(409, 'ALREADY_MEMBER', 'This person is already a member of the institution')
+    if (role === 'student') await this.billing.assertCanAddStudent(institution.id)
 
     const token = generateToken()
     try {
