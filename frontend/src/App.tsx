@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { lazy, Suspense, type ComponentType } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import { AppLayout, HomeRedirect, InstitutionRoute, RequireAuth, RequireSuperAdmin } from './components/AppLayout'
+import { lazy, Suspense, type ComponentType, type ReactNode } from 'react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppLayout, HomeRedirect, InstitutionRoute, useInstitution, RequireAuth, RequireSuperAdmin } from './components/AppLayout'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { Loading, ToastProvider } from './components/ui'
 import { AuthProvider } from './lib/auth'
@@ -42,6 +42,11 @@ const StatusPage = page(() => import('./pages/StatusPage'), 'StatusPage')
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 })
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  const m = useInstitution()
+  return m.role === 'institution_admin' ? <>{children}</> : <Navigate to=".." relative="path" replace />
+}
 
 export default function App() {
   return (
@@ -87,10 +92,10 @@ export default function App() {
                     <Route path="courses/:courseId" element={<CourseDetailPage />} />
                     <Route path="exams/:examId" element={<ExamPage />} />
                     <Route path="assignments/:assignmentId" element={<AssignmentPage />} />
-                    <Route path="members" element={<InstitutionMembersPage />} />
+                    <Route path="members" element={<AdminOnly><InstitutionMembersPage /></AdminOnly>} />
                     <Route path="analytics" element={<AnalyticsPage />} />
-                    <Route path="billing" element={<BillingPage />} />
-                    <Route path="settings" element={<InstitutionSettingsPage />} />
+                    <Route path="billing" element={<AdminOnly><BillingPage /></AdminOnly>} />
+                    <Route path="settings" element={<AdminOnly><InstitutionSettingsPage /></AdminOnly>} />
                   </Route>
                 </Route>
               </Route>
