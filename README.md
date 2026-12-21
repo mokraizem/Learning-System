@@ -15,7 +15,8 @@ Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
 | 5 | Exams and assignments | Done |
 | 6 | Certificates | Done |
 | 7 | Billing | **Done.** Free/Pro/Enterprise plans, course and student limits, invoices settled by the platform admin. No card processor is connected. |
-| 8-9 | Analytics, production readiness | Not started |
+| 8 | Analytics | **Done.** Institution report: totals, daily activity chart, per-course progress and exam results, exam pass rates, learners gone quiet, CSV export. Instructors see only their courses. 88 backend tests pass. |
+| 9 | Production readiness | Not started |
 
 ## Prerequisites
 

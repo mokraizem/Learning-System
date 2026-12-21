@@ -112,6 +112,7 @@ export function AppLayout() {
       ? [
           { to: base, label: 'Dashboard', end: true },
           { to: `${base}/courses`, label: 'Courses' },
+          { to: `${base}/analytics`, label: 'Analytics' },
           { to: `${base}/members`, label: 'Members' },
           { to: `${base}/billing`, label: 'Billing' },
           { to: `${base}/settings`, label: 'Settings' },
@@ -119,6 +120,7 @@ export function AppLayout() {
       : [
           { to: base, label: 'Dashboard', end: true },
           { to: `${base}/courses`, label: 'Courses' },
+          ...(current.role === 'instructor' ? [{ to: `${base}/analytics`, label: 'Analytics' }] : []),
           ...(current.role === 'student' ? [{ to: `${base}/learning`, label: 'My learning' }, { to: `${base}/certificates`, label: 'Certificates' }] : []),
         ]
 

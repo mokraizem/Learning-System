@@ -204,6 +204,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
         aria-controls={open ? listId : undefined}
         aria-invalid={aria['aria-invalid']}
         aria-describedby={aria['aria-describedby']}
+        aria-label={aria['aria-label']}
+        aria-labelledby={aria['aria-labelledby']}
         onClick={toggle}
         onBlur={(e) => { if (!wrap.current?.contains(e.relatedTarget as Node | null)) onBlur?.({ target: native.current, type: 'blur' } as unknown as React.FocusEvent<HTMLSelectElement>) }}
         className={cx(inputCls, 'flex items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-60')}
