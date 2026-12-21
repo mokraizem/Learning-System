@@ -96,3 +96,13 @@ For places where PayPal and Stripe are not available, such as Gaza. No keys or s
 4. Check the money arrived. **Confirm payment** switches the plan on for 30 days. **Not received** clears the details and keeps the invoice open.
 
 If PalPay and bank details are both cleared, no manual method is offered and the older behaviour applies (the plan switches on at once and the invoice is settled by hand).
+
+## 10. Contact form (Web3Forms)
+
+The sign-in page has a contact form that emails you through Web3Forms. It needs one public access key.
+
+1. Go to <https://web3forms.com>, enter the email address that should receive messages, and create an access key. It is sent to that inbox.
+2. Add it as an environment variable named `VITE_WEB3FORMS_ACCESS_KEY` on the **frontend** (Vercel: Project, Settings, Environment Variables).
+3. Redeploy. Vite reads it when the site is built, so changing it needs a new build.
+
+The key is public by design (it is visible in the page) and can only deliver messages to your own inbox. Without it the form shows "not switched on yet" and sends nothing.

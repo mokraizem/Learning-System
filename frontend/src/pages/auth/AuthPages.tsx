@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { Button, Card, Field, FormError, Input, Loading, useToast } from '../../components/ui'
 import { api, errorMessage, roleLabel, type Me, type Role } from '../../lib/api'
 import { safeRedirect, useAuth } from '../../lib/auth'
+import { LandingNav, LandingSections } from './Landing'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
@@ -139,6 +140,9 @@ export function LoginPage() {
   if (me) return <Navigate to={redirect} replace />
 
   return (
+    <>
+    <LandingNav />
+    <div id="signin" className="scroll-mt-0">
     <AuthShell title="Sign in to your account">
       <form
         noValidate
@@ -177,6 +181,9 @@ export function LoginPage() {
         </Link>
       </p>
     </AuthShell>
+    </div>
+    <LandingSections />
+    </>
   )
 }
 
