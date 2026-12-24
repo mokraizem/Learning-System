@@ -5,21 +5,25 @@ import { PasswordService } from '../common/security.js'
 import type { Env } from '../config/env.js'
 import { assignments, categories, courses, enrollments, examOptions, examQuestions, exams, institutions, institutionUser, lessonProgress, lessons, sections, users } from './schema/index.js'
 
-/**
- * Local/demo credentials. They are for development and demonstrations ONLY and are listed in the README.
- * The seeder hashes them at runtime; no plain-text password is ever stored in the database.
- */
 export const DEMO_INSTITUTION = { name: 'EduSphere Demo Academy', slug: 'edusphere-demo-academy' }
-export const DEMO_ACCOUNTS = [
-  { email: 'admin@superadmin.com', name: 'Super Admin', password: 'superadmin12', superAdmin: true, role: null },
-  { email: 'admin@admin.com', name: 'Demo Institution Admin', password: 'adminadmin12', superAdmin: false, role: 'institution_admin' },
-  { email: 'student@student.com', name: 'Demo Student', password: 'studentstudent12', superAdmin: false, role: 'student' },
-] as const
+
+/**
+ * Accounts to seed. Sign-in details come from the environment only, never from this repository.
+ * An account whose email or password is not set is skipped.
+ */
+export function demoAccounts(env: Env) {
+  const all = [
+    { email: env.SEED_SUPER_ADMIN_EMAIL, password: env.SEED_SUPER_ADMIN_PASSWORD, name: 'Super Admin', superAdmin: true, role: null },
+    { email: env.SEED_ADMIN_EMAIL, password: env.SEED_ADMIN_PASSWORD, name: 'Demo Institution Admin', superAdmin: false, role: 'institution_admin' as const },
+    { email: env.SEED_STUDENT_EMAIL, password: env.SEED_STUDENT_PASSWORD, name: 'Demo Student', superAdmin: false, role: 'student' as const },
+  ]
+  return all.flatMap(({ email, password, ...rest }) => (email && password ? [{ ...rest, email, password }] : []))
+}
 
 /** Refuses to run in production unless the operator explicitly opted in with SEED_DEMO_DATA=true. */
 export function assertSeedAllowed(env: Pick<Env, 'NODE_ENV' | 'SEED_DEMO_DATA'>) {
   if (env.NODE_ENV === 'production' && !env.SEED_DEMO_DATA) {
-    throw new Error('Refusing to seed demo accounts in production. Set SEED_DEMO_DATA=true only for a demo deployment.')
+    throw new Error('Refusing to seed demo data in production. Set SEED_DEMO_DATA=true only for a demo deployment.')
   }
 }
 
@@ -29,13 +33,15 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 })
   const db = drizzle(pool)
   const passwords = new PasswordService(env)
+  const accounts = demoAccounts(env)
+  const userIds: Partial<Record<'institution_admin' | 'student', string>> = {}
   try {
     await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(727002)`)
       let [institution] = await tx.select().from(institutions).where(eq(institutions.slug, DEMO_INSTITUTION.slug)).limit(1)
       institution ??= (await tx.insert(institutions).values(DEMO_INSTITUTION).returning())[0]!
 
-      for (const account of DEMO_ACCOUNTS) {
+      for (const account of accounts) {
         let [user] = await tx.select().from(users).where(sql`lower(${users.email}) = ${account.email}`).limit(1)
         user ??= (
           await tx
@@ -52,6 +58,7 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
         )[0]!
         // The super admin stays platform-level: it is intentionally NOT an institution member.
         if (account.role) {
+          userIds[account.role] = user.id
           const [member] = await tx
             .select({ id: institutionUser.id })
             .from(institutionUser)
@@ -64,7 +71,7 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
       // Sample catalogue, created once per institution and only if it has no courses yet.
       const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(courses).where(eq(courses.institutionId, institution.id))
       if (n === 0) {
-        const [admin] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = 'admin@admin.com'`).limit(1)
+        const adminId = userIds.institution_admin
         const cats = await tx
           .insert(categories)
           .values([
@@ -73,14 +80,14 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
           ])
           .returning()
         // The demo administrator needs a category, otherwise they would see no courses.
-        if (admin) await tx.update(institutionUser).set({ categoryId: cats[0]!.id }).where(and(eq(institutionUser.institutionId, institution.id), eq(institutionUser.userId, admin.id)))
+        if (adminId) await tx.update(institutionUser).set({ categoryId: cats[0]!.id }).where(and(eq(institutionUser.institutionId, institution.id), eq(institutionUser.userId, adminId)))
         for (const c of SAMPLE_COURSES) {
           const [course] = await tx
             .insert(courses)
             .values({
               institutionId: institution.id,
               categoryId: cats.find((x) => x.slug === c.category)!.id,
-              instructorId: admin?.id ?? null,
+              instructorId: adminId ?? null,
               title: c.title,
               slug: c.slug,
               summary: c.summary,
@@ -98,7 +105,7 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
           }
         }
         // Sample learning data: the demo student is enrolled in the first course with two lessons done.
-        const [student] = await tx.select({ id: users.id }).from(users).where(sql`lower(${users.email}) = 'student@student.com'`).limit(1)
+        const studentId = userIds.student
         const [first] = await tx.select({ id: courses.id }).from(courses).where(and(eq(courses.institutionId, institution.id), eq(courses.slug, SAMPLE_COURSES[0]!.slug))).limit(1)
         if (first) {
           const [exam] = await tx.insert(exams).values({ institutionId: institution.id, courseId: first.id, title: 'Web basics quiz', description: 'Check what you learned about how the web works.', status: 'published', passScore: 60, maxAttempts: 3, timeLimitMinutes: 15 }).returning()
@@ -112,10 +119,10 @@ export async function seedDemoData(databaseUrl: string, env: Env) {
             dueAt: new Date(Date.now() + 14 * 86_400_000),
           })
         }
-        if (student && first) {
-          await tx.insert(enrollments).values({ institutionId: institution.id, courseId: first.id, userId: student.id }).onConflictDoNothing()
+        if (studentId && first) {
+          await tx.insert(enrollments).values({ institutionId: institution.id, courseId: first.id, userId: studentId }).onConflictDoNothing()
           const done = await tx.select({ id: lessons.id }).from(lessons).where(eq(lessons.courseId, first.id)).orderBy(lessons.position).limit(2)
-          for (const l of done) await tx.insert(lessonProgress).values({ institutionId: institution.id, courseId: first.id, lessonId: l.id, userId: student.id }).onConflictDoNothing()
+          for (const l of done) await tx.insert(lessonProgress).values({ institutionId: institution.id, courseId: first.id, lessonId: l.id, userId: studentId }).onConflictDoNothing()
         }
       }
     })

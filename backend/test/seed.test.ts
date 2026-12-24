@@ -1,14 +1,21 @@
+import { randomBytes } from 'node:crypto'
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
 import { eq, sql } from 'drizzle-orm'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { loadEnv } from '../src/config/env.js'
 import { DB, type Database } from '../src/database/database.module.js'
-import { assertSeedAllowed, DEMO_ACCOUNTS, seedDemoData } from '../src/database/seed.js'
+import { assertSeedAllowed, demoAccounts, seedDemoData } from '../src/database/seed.js'
 import { courses, institutionUser, users } from '../src/database/schema/index.js'
 import { Client, resetState, startApp } from './helpers.js'
 
 let app: NestFastifyApplication
-const env = () => loadEnv({ ...process.env, NODE_ENV: 'development' } as NodeJS.ProcessEnv)
+const secret = () => randomBytes(12).toString('hex')
+const seedVars = {
+  SEED_SUPER_ADMIN_EMAIL: 'root@seed.test', SEED_SUPER_ADMIN_PASSWORD: secret(),
+  SEED_ADMIN_EMAIL: 'admin@seed.test', SEED_ADMIN_PASSWORD: secret(),
+  SEED_STUDENT_EMAIL: 'student@seed.test', SEED_STUDENT_PASSWORD: secret(),
+}
+const env = (vars: Record<string, string> = seedVars) => loadEnv({ ...process.env, NODE_ENV: 'development', ...vars } as NodeJS.ProcessEnv)
 
 beforeAll(async () => {
   app = await startApp()
@@ -26,10 +33,10 @@ describe('demo seeder', () => {
     await seedDemoData(process.env.DATABASE_URL!, env())
     const db = app.get<Database>(DB)
     const rows = await db.select().from(users)
-    expect(rows).toHaveLength(DEMO_ACCOUNTS.length)
+    expect(rows).toHaveLength(demoAccounts(env()).length)
     for (const r of rows) {
       expect(r.passwordHash).toMatch(/^scrypt\$/)
-      expect(DEMO_ACCOUNTS.map((a) => a.password)).not.toContain(r.passwordHash)
+      expect(demoAccounts(env()).map((a) => a.password)).not.toContain(r.passwordHash)
       expect(r.isDemo).toBe(true)
     }
     const [{ n } = { n: 0 }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from institution_user`).then((r) => r.rows)
@@ -39,27 +46,35 @@ describe('demo seeder', () => {
   it('keeps the super admin platform-level and puts the others in the demo institution', async () => {
     await seedDemoData(process.env.DATABASE_URL!, env())
     const db = app.get<Database>(DB)
-    const [root] = await db.select().from(users).where(eq(users.email, 'admin@superadmin.com'))
+    const [root] = await db.select().from(users).where(eq(users.email, 'root@seed.test'))
     expect(root!.isSuperAdmin).toBe(true)
     expect(await db.select().from(institutionUser).where(eq(institutionUser.userId, root!.id))).toHaveLength(0)
-    const [admin] = await db.select().from(users).where(eq(users.email, 'admin@admin.com'))
+    const [admin] = await db.select().from(users).where(eq(users.email, 'admin@seed.test'))
     expect(admin!.isSuperAdmin).toBe(false)
   })
 
-  it('lets each demo account sign in with its documented role', async () => {
+  it('lets each demo account sign in with its role', async () => {
     await seedDemoData(process.env.DATABASE_URL!, env())
     const expected: Record<string, string | null> = {
-      'admin@superadmin.com': null,
-      'admin@admin.com': 'institution_admin',
-      'student@student.com': 'student',
+      'root@seed.test': null,
+      'admin@seed.test': 'institution_admin',
+      'student@seed.test': 'student',
     }
-    for (const a of DEMO_ACCOUNTS) {
+    for (const a of demoAccounts(env())) {
       const res = await new Client(app).post('/auth/login', { email: a.email, password: a.password })
       expect(res.statusCode, a.email).toBe(200)
       const me = res.json()
       expect(me.memberships[0]?.role ?? null).toBe(expected[a.email])
-      expect(me.user.isSuperAdmin).toBe(a.email === 'admin@superadmin.com')
+      expect(me.user.isSuperAdmin).toBe(a.email === 'root@seed.test')
     }
+  })
+
+  it('creates no accounts when no sign-in details are configured, but still adds the catalogue', async () => {
+    const blank = Object.fromEntries(Object.keys(seedVars).map((k) => [k, '']))
+    await seedDemoData(process.env.DATABASE_URL!, env(blank))
+    const db = app.get<Database>(DB)
+    expect(await db.select().from(users)).toHaveLength(0)
+    expect(await db.select().from(courses)).toHaveLength(3)
   })
 
   it('refuses to run in production unless explicitly enabled', () => {
@@ -73,7 +88,7 @@ describe('demo seeder', () => {
     await seedDemoData(process.env.DATABASE_URL!, env())
     const db = app.get<Database>(DB)
     expect(await db.select().from(courses)).toHaveLength(3)
-    const student = await new Client(app).login('student@student.com', 'studentstudent12')
+    const student = await new Client(app).login(seedVars.SEED_STUDENT_EMAIL, seedVars.SEED_STUDENT_PASSWORD)
     const inst = (await student.get('/auth/me')).json().memberships[0].institutionId
     const list = (await student.get(`/institutions/${inst}/courses`)).json()
     expect(list.data.map((c: { title: string }) => c.title).sort()).toEqual(['Project Management Essentials', 'Web Development Fundamentals'])

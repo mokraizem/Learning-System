@@ -62,17 +62,25 @@ cd ../frontend
 npm test && npm run lint && npm run typecheck && npm run build
 ```
 
-## Demo accounts
+## Getting access
 
-On the sign-in page, choose **Student** or **Teacher / Admin** (the platform super admin can leave it empty). Created by `npm run db:seed` (in `backend/`) or by starting the backend with `SEED_DEMO_DATA=true`. Seeding is idempotent and **refuses to run when `NODE_ENV=production` unless `SEED_DEMO_DATA=true` is set explicitly**. These are demo passwords: never use them anywhere real.
+**You need your own account to use EduSphere.** Open the [website](https://learning-system-blond.vercel.app/register), choose **Create an account** and sign up with your email. After that, an institution administrator adds you to their institution, or you accept the invitation they send you. No shared or demo sign-in details are published in this repository.
 
-| Role | Email | Password |
-|------|-------|----------|
-| Super admin (platform) | `admin@superadmin.com` | `superadmin12` |
-| Institution admin | `admin@admin.com` | `adminadmin12` |
-| Student | `student@student.com` | `studentstudent12` |
+### Super admin
 
-The institution admin, instructor and student belong to "EduSphere Demo Academy". The super admin is not a member of any institution.
+The super admin runs the whole platform and can:
+
+- create, edit, suspend and reactivate institutions
+- see every user, suspend or reactivate them, and add members to any institution
+- change members' roles and status, and assign teachers to their faculty category
+- confirm or reject payments, manage invoices, and set where customers send money
+- see platform-wide analytics and the audit log
+
+Super admin accounts are created by us and delivered to the customer. They cannot be registered on the website.
+
+### Sample data for local development
+
+`npm run db:seed` (in `backend/`) adds a sample institution and courses to your local database. To get sample accounts too, set the `SEED_*` environment variables to your own values first (listed in `backend/.env.example`), and never commit them.
 
 ### Backend environment variables
 
