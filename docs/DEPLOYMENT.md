@@ -7,8 +7,8 @@ This is what to do before real people use EduSphere, and how to run it afterward
 | Check | How |
 |-------|-----|
 | Repository is private | GitHub, Settings, Danger Zone, Change visibility |
-| Demo accounts are gone | Remove `SEED_DEMO_DATA` from the environment. Then sign in as `admin@superadmin.com` and change the password, or delete the three demo users in the database. Removing the variable does **not** delete accounts that already exist. |
-| Real super admin exists | Create your own account, then set `is_super_admin = true` for it in the database (there is deliberately no sign-up path to this role). |
+| Sample data is off | Remove `SEED_DEMO_DATA` and every `SEED_*` variable from the environment. This does **not** delete accounts that already exist: change their passwords or delete them. |
+| Super admin account | Created by us and delivered to the customer. Change its password after the first sign-in. |
 | Email works | Set `SMTP_URL` (for example `smtps://user:password@smtp.example.com`) and `MAIL_FROM`. Without it, invitations, verification and password-reset emails are only written to the log and nobody receives them. |
 | PayPal is live | Follow section 8, then set `PAYPAL_MODE=live` with your **live** credentials. |
 | `APP_URL` is your public address | For example `https://learn.example.com`. It is used in every email link. |
@@ -31,6 +31,7 @@ The backend prints a warning at startup for each of these that is wrong (look fo
 | `SESSION_TTL_SECONDS` | no | Default 7 days. |
 | `MIGRATE_ON_BOOT` | no | Default true. Applies pending migrations when the server starts. |
 | `SEED_DEMO_DATA` | no | Default false. Never true for real users. |
+| `SEED_ADMIN_*`, `SEED_STUDENT_*` (`EMAIL`, `PASSWORD`) | no | Sample accounts for local development. Leave unset in production. |
 | `AUTH_RATE_LIMIT` | no | Sign-in, register and password requests per minute per client. Default 20. |
 
 ## 3. Deploying on Vercel

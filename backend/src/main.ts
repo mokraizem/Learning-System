@@ -16,7 +16,7 @@ async function bootstrap() {
   }
   if (env.SEED_DEMO_DATA) {
     await seedDemoData(env.DATABASE_URL, env)
-    logger.warn('SEED_DEMO_DATA=true: demo accounts with publicly documented passwords exist. Do not use with real users.')
+    logger.warn('SEED_DEMO_DATA=true: sample data is in place. Do not use with real users.')
   }
 
   for (const w of productionWarnings(env)) logger.warn(w)
