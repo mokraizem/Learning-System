@@ -11,7 +11,6 @@ backend/src/
   config/      environment validation (Zod, fails fast)
   database/    PostgreSQL pool + Drizzle, schema/ (tables added per module)
   redis/       shared Redis connection
-  queue/       BullMQ queues (default, notifications, pdf, reports)
   modules/     health (implemented) + identity, institutions, courses, enrollments,
                learning, assessments, assignments, certificates, billing,
                notifications, analytics, audit (planned)

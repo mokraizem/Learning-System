@@ -16,7 +16,7 @@ export const plans = pgTable('plans', {
   maxCourses: integer('max_courses'),
   position: integer('position').notNull().default(0),
   active: boolean('active').notNull().default(true),
-})
+}).enableRLS()
 
 /** One row per institution. An institution without a row is on the free plan. */
 export const subscriptions = pgTable(
@@ -31,7 +31,7 @@ export const subscriptions = pgTable(
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('subscriptions_institution_uq').on(t.institutionId)],
-)
+).enableRLS()
 
 export const invoices = pgTable(
   'invoices',
@@ -57,11 +57,11 @@ export const invoices = pgTable(
     paymentSubmittedAt: timestamp('payment_submitted_at', { withTimezone: true }),
   },
   (t) => [uniqueIndex('invoices_number_uq').on(t.number), uniqueIndex('invoices_paypal_capture_uq').on(t.paypalCaptureId), index('invoices_institution_idx').on(t.institutionId, t.issuedAt)],
-)
+).enableRLS()
 
 /** Small key/value store for platform-wide settings edited by the super admin (for example payment instructions). */
 export const platformSettings = pgTable('platform_settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
-})
+}).enableRLS()

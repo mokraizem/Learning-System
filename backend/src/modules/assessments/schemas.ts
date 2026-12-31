@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webUrl } from '../../common/http.js'
 
 const state = z.enum(['draft', 'published'])
 export const statusSchema = z.object({ status: state })
@@ -41,6 +42,6 @@ export const createAssignmentSchema = z.object({
 })
 export const updateAssignmentSchema = createAssignmentSchema.partial().refine((v) => Object.keys(v).length > 0, 'Provide at least one field')
 export const submissionSchema = z
-  .object({ text: z.string().trim().max(20000).default(''), linkUrl: z.string().trim().url().max(500).nullable().default(null) })
+  .object({ text: z.string().trim().max(20000).default(''), linkUrl: webUrl(500).nullable().default(null) })
   .refine((v) => v.text.length > 0 || v.linkUrl, 'Write an answer or add a link')
 export const gradeSchema = z.object({ grade: z.number().int().min(0), feedback: z.string().trim().max(5000).default('') })

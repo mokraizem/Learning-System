@@ -54,6 +54,15 @@ export class InstitutionsService {
     private readonly passwords: PasswordService,
   ) {}
 
+  /**
+   * Anyone can register with somebody else's address, so an account is only added directly once its owner has
+   * confirmed the email. Otherwise it gets an invitation, which only the real owner of the inbox can open.
+   * Without outgoing email nobody can confirm anything, so the check needs SMTP_URL.
+   */
+  private ownsEmail(account: typeof users.$inferSelect) {
+    return !this.env.SMTP_URL || account.emailVerifiedAt !== null
+  }
+
   /** A category must belong to the same institution as the member it is assigned to. */
   private async assertCategory(institutionId: string, categoryId: string | null | undefined) {
     if (!categoryId) return
@@ -129,8 +138,8 @@ export class InstitutionsService {
     // invitation, which they can only open from the email. Without this, a new institution would show up
     // for nobody until the invitation was accepted.
     const email = input.adminEmail.trim().toLowerCase()
-    const [account] = await this.db.select({ id: users.id }).from(users).where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt), eq(users.status, 'active'))).limit(1)
-    if (account) {
+    const [account] = await this.db.select().from(users).where(and(sql`lower(${users.email}) = ${email}`, isNull(users.deletedAt), eq(users.status, 'active'))).limit(1)
+    if (account && this.ownsEmail(account)) {
       await this.db.insert(institutionUser).values({ institutionId: institution.id, userId: account.id, role: 'institution_admin' }).onConflictDoNothing()
       await this.audit.log({ actorUserId: actorId, institutionId: institution.id, action: 'member.added', entityType: 'user', entityId: account.id, metadata: { role: 'institution_admin' }, ip })
       return { institution, adminAdded: true }
@@ -351,7 +360,7 @@ export class InstitutionsService {
     await this.assertCategory(institution.id, input.categoryId)
     const [account] = await this.db.select().from(users).where(and(sql`lower(${users.email}) = ${emailAddress}`, isNull(users.deletedAt))).limit(1)
     if (account && account.status !== 'active') throw new AppException(409, 'ACCOUNT_UNAVAILABLE', 'This account is suspended')
-    if (!account && !(input.name && input.password)) {
+    if (account ? !this.ownsEmail(account) && !account.isSuperAdmin : !(input.name && input.password)) {
       await this.invite(institution, emailAddress, input.role, actorId, ip, input.categoryId)
       return { mode: 'invited' }
     }
@@ -367,7 +376,7 @@ export class InstitutionsService {
     if (!userId) {
       const passwordHash = await this.passwords.hash(input.password!)
       try {
-        const [u] = await this.db.insert(users).values({ name: input.name!, email: emailAddress, passwordHash, emailVerifiedAt: new Date() }).returning({ id: users.id })
+        const [u] = await this.db.insert(users).values({ name: input.name!, email: emailAddress, passwordHash }).returning({ id: users.id })
         userId = u!.id
         created = true
       } catch (err) {

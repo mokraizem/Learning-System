@@ -1,7 +1,7 @@
 import type { FastifyReply } from 'fastify'
 import type { Env } from '../../config/env.js'
 
-export const CSRF_COOKIE = 'XSRF-TOKEN'
+const CSRF_COOKIE = 'XSRF-TOKEN'
 
 export function sessionCookieName(env: Env): string {
   // The __Host- prefix makes browsers require Secure + Path=/ and reject a Domain attribute.

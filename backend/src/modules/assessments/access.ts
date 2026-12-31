@@ -7,11 +7,11 @@ import type { TenantContext } from '../../types/fastify.js'
 
 export type Ctx = { t: TenantContext; userId: string; ip?: string }
 export const notFound = (w: string) => new AppException(404, 'NOT_FOUND', `${w} not found`)
-export const isAdmin = (t: TenantContext) => t.membership.role === 'institution_admin'
+const isAdmin = (t: TenantContext) => t.membership.role === 'institution_admin'
 export const isStaff = (t: TenantContext) => t.membership.role !== 'student'
 
 /** The course must belong to the caller's institution. */
-export async function loadCourse(db: Database, t: TenantContext, courseId: string) {
+async function loadCourse(db: Database, t: TenantContext, courseId: string) {
   const [c] = await db.select().from(courses).where(and(eq(courses.id, courseId), eq(courses.institutionId, t.institution.id))).limit(1)
   if (!c) throw notFound('Course')
   return c

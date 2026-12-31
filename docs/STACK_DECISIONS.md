@@ -15,8 +15,8 @@ authorization, Sanctum-style cookie auth).
 | Policies and Gates | NestJS Guards + policy classes | Planned for Milestone 2 |
 | Laravel Sanctum (SPA) | Redis-backed httpOnly cookie sessions + CSRF | Planned for Milestone 2; no tokens in localStorage |
 | Spatie Laravel Permission | Roles/permissions tables with the same schema names | Planned for Milestone 2 |
-| Laravel Queues | BullMQ on Redis | Queues: default, notifications, pdf, reports |
-| Laravel Horizon | Bull Board dashboard | Planned; not yet added |
+| Laravel Queues | None yet | BullMQ was set up but never used, so it was removed. Add it back with the first background job |
+| Laravel Horizon | None | Only useful with queues |
 | Pest / PHPUnit | Vitest | Tests run against real PostgreSQL and Redis |
 | Laravel Pint | Prettier + ESLint | |
 | OpenAPI (Scribe/L5-Swagger) | @nestjs/swagger | Served at `/api/docs` in non-production |

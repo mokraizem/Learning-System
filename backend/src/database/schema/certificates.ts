@@ -26,4 +26,4 @@ export const certificates = pgTable(
     uniqueIndex('certificates_course_user_uq').on(t.courseId, t.userId),
     index('certificates_user_idx').on(t.institutionId, t.userId),
   ],
-)
+).enableRLS()

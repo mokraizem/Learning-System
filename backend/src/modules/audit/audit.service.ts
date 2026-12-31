@@ -3,7 +3,7 @@ import { desc, eq } from 'drizzle-orm'
 import { DB, type Database } from '../../database/database.module.js'
 import { auditLogs } from '../../database/schema/index.js'
 
-export interface AuditEntry {
+interface AuditEntry {
   actorUserId?: string | null
   institutionId?: string | null
   action: string

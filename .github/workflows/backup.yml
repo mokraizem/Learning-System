@@ -1,0 +1,45 @@
+name: Daily database backup
+
+on:
+  schedule:
+    - cron: '17 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: database-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # A throwaway database: every backup is restored here before it is kept.
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: throwaway
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the PostgreSQL 18 tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      - name: Back up, check and encrypt
+        env:
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          VERIFY_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
+        run: scripts/backup-db.sh "edusphere-$(date -u +%F).dump.gpg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: database-backup
+          path: '*.dump.gpg'
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -1,5 +1,4 @@
 import { Controller, Get, Inject, Res } from '@nestjs/common'
-import { ApiOkResponse, ApiTags } from '@nestjs/swagger'
 import { sql } from 'drizzle-orm'
 import type { FastifyReply } from 'fastify'
 import type { Redis } from 'ioredis'
@@ -11,7 +10,6 @@ import { Public } from '../identity/access.js'
 
 type Check = 'ok' | 'fail'
 
-@ApiTags('Health')
 @Controller('health')
 export class HealthController {
   constructor(
@@ -29,7 +27,6 @@ export class HealthController {
 
   @Public()
   @Get()
-  @ApiOkResponse({ description: 'All dependencies are reachable' })
   async check(@Res({ passthrough: true }) reply: FastifyReply) {
     const [database, redis] = await Promise.all([
       this.db.execute(sql`select 1`).then(() => 'ok' as Check, () => 'fail' as Check),

@@ -3,7 +3,7 @@ import nodemailer, { type Transporter } from 'nodemailer'
 import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 
-export interface Mail {
+interface Mail {
   to: string
   subject: string
   text: string

@@ -12,8 +12,8 @@ import { PayPalService } from './paypal.service.js'
 type Plan = typeof plans.$inferSelect
 type Ctx = { institutionId: string; userId: string; ip?: string }
 const DAY = 86_400_000
-export const DEFAULT_PALPAY = '0593661876'
-export interface ManualMethod { code: 'palpay' | 'bank'; label: string; instructions: string; fields: { name: string; label: string; hint?: string }[] }
+const DEFAULT_PALPAY = '0593661876'
+interface ManualMethod { code: 'palpay' | 'bank'; label: string; instructions: string; fields: { name: string; label: string; hint?: string }[] }
 const notFound = (w: string) => new AppException(404, 'NOT_FOUND', `${w} not found`)
 const planView = (p: Plan) => ({ code: p.code, name: p.name, description: p.description, priceCents: p.priceCents, currency: p.currency, maxStudents: p.maxStudents, maxCourses: p.maxCourses })
 const money = (cents: number, cur: string) => `${(cents / 100).toFixed(2)} ${cur.toUpperCase()}`

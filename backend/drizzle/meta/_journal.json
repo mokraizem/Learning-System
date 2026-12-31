@@ -78,6 +78,13 @@
       "when": 1797864162685,
       "tag": "0010_payment_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798723278951,
+      "tag": "0011_lockdown",
+      "breakpoints": true
     }
   ]
 }

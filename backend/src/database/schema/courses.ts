@@ -32,7 +32,7 @@ export const courses = pgTable(
     index('courses_institution_status_idx').on(t.institutionId, t.status),
     index('courses_title_lower_idx').on(sql`lower(${t.title})`),
   ],
-)
+).enableRLS()
 
 export const sections = pgTable(
   'sections',
@@ -45,7 +45,7 @@ export const sections = pgTable(
     ...timestamps,
   },
   (t) => [index('sections_course_idx').on(t.courseId, t.position)],
-)
+).enableRLS()
 
 export const lessons = pgTable(
   'lessons',
@@ -63,4 +63,4 @@ export const lessons = pgTable(
     ...timestamps,
   },
   (t) => [index('lessons_section_idx').on(t.sectionId, t.position), index('lessons_course_idx').on(t.courseId)],
-)
+).enableRLS()

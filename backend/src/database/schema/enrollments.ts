@@ -16,7 +16,7 @@ export const enrollments = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }),
   },
   (t) => [uniqueIndex('enrollments_course_user_uq').on(t.courseId, t.userId), index('enrollments_user_idx').on(t.institutionId, t.userId)],
-)
+).enableRLS()
 
 export const lessonProgress = pgTable(
   'lesson_progress',
@@ -29,4 +29,4 @@ export const lessonProgress = pgTable(
     completedAt: timestamp('completed_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('lesson_progress_lesson_user_uq').on(t.lessonId, t.userId), index('lesson_progress_course_user_idx').on(t.courseId, t.userId)],
-)
+).enableRLS()

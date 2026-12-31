@@ -3,7 +3,7 @@ import { AppException } from '../../common/http.js'
 import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 
-export interface PayPalCapture {
+interface PayPalCapture {
   status: string
   captureId: string | null
   captureStatus: string | null

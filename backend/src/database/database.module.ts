@@ -2,9 +2,9 @@ import { Global, Inject, Injectable, Module, type OnApplicationShutdown } from '
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import pg from 'pg'
 import { ENV } from '../config/config.module.js'
-import type { Env } from '../config/env.js'
+import { databaseUrl, type Env } from '../config/env.js'
 
-export const PG_POOL = Symbol('PG_POOL')
+const PG_POOL = Symbol('PG_POOL')
 export const DB = Symbol('DB')
 export type Database = NodePgDatabase
 
@@ -19,10 +19,10 @@ class PoolShutdown implements OnApplicationShutdown {
 @Global()
 @Module({
   providers: [
-    { provide: PG_POOL, inject: [ENV], useFactory: (env: Env) => new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 }) },
+    { provide: PG_POOL, inject: [ENV], useFactory: (env: Env) => new pg.Pool({ connectionString: databaseUrl(env), max: 10, connectionTimeoutMillis: 10_000, query_timeout: 30_000 }) },
     { provide: DB, inject: [PG_POOL], useFactory: (pool: pg.Pool): Database => drizzle(pool) },
     PoolShutdown,
   ],
-  exports: [PG_POOL, DB],
+  exports: [DB],
 })
 export class DatabaseModule {}
