@@ -36,7 +36,7 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           VERIFY_DATABASE_URL: postgres://postgres:throwaway@127.0.0.1:5432/postgres
         run: scripts/backup-db.sh "edusphere-$(date -u +%F).dump.gpg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: database-backup
           path: '*.dump.gpg'
