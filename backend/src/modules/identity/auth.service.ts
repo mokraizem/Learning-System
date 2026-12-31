@@ -16,6 +16,8 @@ type User = typeof users.$inferSelect
 
 const HOUR = 60 * 60 * 1000
 const MAX_FAILED_LOGINS = 5
+/** Across every address, so a password can't be guessed by spreading tries over many machines. */
+const MAX_FAILED_LOGINS_PER_ACCOUNT = 30
 const LOCKOUT_SECONDS = 15 * 60
 // A real hash verified against when the account does not exist, so response time doesn't reveal it.
 let dummyHash: Promise<string> | undefined
@@ -60,10 +62,18 @@ export class AuthService {
     return { user, ...(await this.sessions.create(user.id)) }
   }
 
+  /** Counts one sign-in attempt. False once the limit is used up; the wait runs from the last counted attempt. */
+  private async takeAttempt(key: string, max: number): Promise<boolean> {
+    const n = await this.redis.incr(key)
+    if (n <= max) await this.redis.expire(key, LOCKOUT_SECONDS)
+    return n <= max
+  }
+
   async login(emailAddress: string, password: string, ip?: string) {
     const throttleKey = `throttle:login:${hashToken(emailAddress)}:${ip ?? 'unknown'}`
-    const failures = Number((await this.redis.get(throttleKey)) ?? 0)
-    if (failures >= MAX_FAILED_LOGINS) {
+    const accountKey = `throttle:login-account:${hashToken(emailAddress)}`
+    // Counted before the password is checked, so many requests sent at the same moment can't slip past the limit.
+    if (!(await this.takeAttempt(throttleKey, MAX_FAILED_LOGINS)) || !(await this.takeAttempt(accountKey, MAX_FAILED_LOGINS_PER_ACCOUNT))) {
       throw new AppException(429, 'TOO_MANY_ATTEMPTS', 'Too many failed attempts. Try again in a few minutes.')
     }
 
@@ -76,14 +86,14 @@ export class AuthService {
     dummyHash ??= this.passwords.hash('dummy-password-for-timing')
     const ok = user ? await this.passwords.verify(password, user.passwordHash) : (await this.passwords.verify(password, await dummyHash), false)
     if (!user || !ok) {
-      await this.redis.multi().incr(throttleKey).expire(throttleKey, LOCKOUT_SECONDS).exec()
       await this.audit.log({ action: 'auth.login_failed', metadata: { reason: user ? 'bad_password' : 'unknown_user' }, ip })
       throw new AppException(401, 'INVALID_CREDENTIALS', 'Invalid email or password')
     }
     if (user.status !== 'active') throw new AppException(403, 'ACCOUNT_SUSPENDED', 'This account is suspended')
 
-    await this.redis.del(throttleKey)
-    await this.db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id))
+    await this.redis.del(throttleKey, accountKey)
+    const upgraded = this.passwords.needsRehash(user.passwordHash) ? { passwordHash: await this.passwords.hash(password) } : {}
+    await this.db.update(users).set({ lastLoginAt: new Date(), ...upgraded }).where(eq(users.id, user.id))
     await this.audit.log({ actorUserId: user.id, action: 'auth.login', entityType: 'user', entityId: user.id, ip })
     return { user, ...(await this.sessions.create(user.id)) }
   }

@@ -25,7 +25,7 @@ export const exams = pgTable(
     createdAt: created(),
   },
   (t) => [index('exams_course_idx').on(t.courseId)],
-)
+).enableRLS()
 
 export const examQuestions = pgTable(
   'exam_questions',
@@ -39,7 +39,7 @@ export const examQuestions = pgTable(
     position: integer('position').notNull(),
   },
   (t) => [index('exam_questions_exam_idx').on(t.examId, t.position)],
-)
+).enableRLS()
 
 export const examOptions = pgTable(
   'exam_options',
@@ -52,7 +52,7 @@ export const examOptions = pgTable(
     position: integer('position').notNull(),
   },
   (t) => [index('exam_options_question_idx').on(t.questionId, t.position)],
-)
+).enableRLS()
 
 export const examAttempts = pgTable(
   'exam_attempts',
@@ -72,7 +72,7 @@ export const examAttempts = pgTable(
     expired: boolean('expired').notNull().default(false),
   },
   (t) => [index('exam_attempts_exam_user_idx').on(t.examId, t.userId)],
-)
+).enableRLS()
 
 export const assignments = pgTable(
   'assignments',
@@ -88,7 +88,7 @@ export const assignments = pgTable(
     createdAt: created(),
   },
   (t) => [index('assignments_course_idx').on(t.courseId)],
-)
+).enableRLS()
 
 export const submissions = pgTable(
   'submissions',
@@ -108,4 +108,4 @@ export const submissions = pgTable(
     gradedBy: uuid('graded_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('submissions_assignment_user_uq').on(t.assignmentId, t.userId)],
-)
+).enableRLS()

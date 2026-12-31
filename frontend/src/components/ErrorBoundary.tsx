@@ -9,7 +9,8 @@ export class ErrorBoundary extends Component<{ children: ReactNode; resetKey?: s
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Page crashed', error, info.componentStack)
+    // Kept out of visitors' consoles in the published site.
+    if (import.meta.env.DEV) console.error('Page crashed', error, info.componentStack)
   }
 
   componentDidUpdate(prev: { resetKey?: string }) {

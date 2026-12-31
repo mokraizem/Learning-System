@@ -137,6 +137,7 @@ export class CertificatesService {
 
   /** Public. Reveals only what is printed on the certificate. */
   async verify(code: string) {
+    if (!/^[A-Z0-9-]{1,32}$/i.test(code.trim())) throw notFound('Certificate')
     const [cert] = await this.db.select().from(certificates).where(eq(certificates.code, code.trim().toUpperCase())).limit(1)
     if (!cert) throw notFound('Certificate')
     return { valid: !cert.revokedAt, recipientName: cert.recipientName, courseTitle: cert.courseTitle, institutionName: cert.institutionName, issuedAt: cert.issuedAt, revokedAt: cert.revokedAt }

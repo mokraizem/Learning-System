@@ -7,9 +7,10 @@ import { NestFactory } from '@nestjs/core'
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
 import { AppModule } from './app.module.js'
 import { AllExceptionsFilter } from './common/http.js'
+import { REDIS } from './redis/redis.module.js'
 
 /** Endpoints an attacker would hammer to guess passwords, flood inboxes or enumerate accounts. */
-const SENSITIVE = /^\/api\/v1\/(auth\/(login|register|forgot-password|reset-password|resend-verification)|invitations\/accept)\/?$/
+const SENSITIVE = /^\/api\/v1\/(auth\/(login|register|forgot-password|reset-password|change-password|verify-email|resend-verification)|invitations\/accept)\/?$/
 /** Per-minute cap per client on SENSITIVE routes. 0 = no extra cap (the default in tests). */
 const authLimit = () => Number(process.env.AUTH_RATE_LIMIT ?? (process.env.NODE_ENV === 'test' ? 0 : 20))
 
@@ -30,6 +31,10 @@ export async function createApp(): Promise<NestFastifyApplication> {
   const limit = authLimit()
   await app.register(fastifyRateLimit, {
     timeWindow: '1 minute',
+    // Counted in Redis so the limit holds across every running copy of the server. If Redis is down, requests still work.
+    redis: app.get(REDIS),
+    nameSpace: 'rate:',
+    skipOnError: true,
     max: (req) => (limit > 0 && req.method === 'POST' && SENSITIVE.test(req.url.split('?')[0]!) ? limit : process.env.NODE_ENV === 'test' ? 100_000 : 300),
     // Sensitive routes get their own bucket so normal browsing never uses up the sign-in allowance.
     keyGenerator: (req) => (limit > 0 && req.method === 'POST' && SENSITIVE.test(req.url.split('?')[0]!) ? `auth:${req.ip}` : req.ip),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webUrl } from '../../common/http.js'
 import { pageQuery } from '../institutions/schemas.js'
 
 const text = (max: number) => z.string().trim().max(max)
@@ -37,7 +38,7 @@ const lessonBase = z.object({
   title: z.string().trim().min(1).max(150),
   type: z.enum(['text', 'video', 'link']),
   content: text(50000),
-  url: z.string().trim().url().max(500).nullable(),
+  url: webUrl(500).nullable(),
   durationMinutes: z.number().int().min(0).max(1000).nullable(),
 })
 export const createLessonSchema = lessonBase.partial({ content: true, url: true, durationMinutes: true, type: true })

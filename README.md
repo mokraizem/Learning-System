@@ -1,7 +1,7 @@
 # EduSphere LMS
 
 Enterprise multi-tenant SaaS Learning Management System.
-Stack: NestJS + TypeScript, PostgreSQL, Redis, BullMQ, React, Vite, Tailwind.
+Stack: NestJS + TypeScript, PostgreSQL, Redis, React, Vite, Tailwind.
 (The original Laravel plan was replaced; see [docs/STACK_DECISIONS.md](docs/STACK_DECISIONS.md).)
 
 ## Milestone status
@@ -84,7 +84,7 @@ Super admin accounts are created by us and delivered to the customer. They canno
 
 ### Backend environment variables
 
-`DATABASE_URL`, `REDIS_URL` (required); `APP_URL` (used in email links); `SMTP_URL` (optional; without it mails are logged, not sent); `MIGRATE_ON_BOOT` (default true); `SEED_DEMO_DATA` (default false); `SESSION_TTL_SECONDS`, `AUTH_RATE_LIMIT`. See `backend/.env.example` and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+`DATABASE_URL`, `REDIS_URL` (required); `APP_URL` (used in email links); `SMTP_URL` (optional; without it mails are logged, not sent); `MIGRATE_ON_BOOT` (default true); `SEED_DEMO_DATA` (default false); `DATABASE_TLS`, `SESSION_TTL_SECONDS`, `AUTH_RATE_LIMIT`. See `backend/.env.example` and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## Documentation
 

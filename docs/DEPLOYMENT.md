@@ -12,7 +12,7 @@ This is what to do before real people use EduSphere, and how to run it afterward
 | Email works | Set `SMTP_URL` (for example `smtps://user:password@smtp.example.com`) and `MAIL_FROM`. Without it, invitations, verification and password-reset emails are only written to the log and nobody receives them. |
 | PayPal is live | Follow section 8, then set `PAYPAL_MODE=live` with your **live** credentials. |
 | `APP_URL` is your public address | For example `https://learn.example.com`. It is used in every email link. |
-| Database backups | Turn on automated backups and point-in-time recovery with your database host (Neon: project settings, Backups). Do a test restore once. |
+| Daily backups | Add the two GitHub secrets in section 11, then run the workflow once by hand. |
 
 The backend prints a warning at startup for each of these that is wrong (look for lines starting with `APP_URL`, `SMTP_URL`, `SEED_DEMO_DATA`, `MIGRATE_ON_BOOT`).
 
@@ -22,14 +22,15 @@ The backend prints a warning at startup for each of these that is wrong (look fo
 |----------|----------|-------|
 | `DATABASE_URL` | yes | PostgreSQL connection string. |
 | `DATABASE_URL_UNPOOLED` | no | Direct (non-pooled) connection used only for migrations, for hosts like Neon that pool. |
-| `REDIS_URL` | yes | Sessions, rate limits and queues. |
+| `DATABASE_TLS` | no | Default `verify`: in production the database connection must be encrypted and its certificate valid. `off` is only for a database on a private network. |
+| `REDIS_URL` | yes | Sessions and rate limits. Prefer a `rediss://` (encrypted) address. |
 | `APP_URL` | yes in production | Public https address of the site. |
 | `SMTP_URL`, `MAIL_FROM` | yes in production | Outgoing email. |
 | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` | to take payments | PayPal REST app credentials (section 8). Both must be set to switch online payments on. |
 | `PAYPAL_MODE` | no (default `sandbox`) | `sandbox` = test money, `live` = real money. Must match the credentials. |
 | `PORT` | no | Default 3000. |
 | `SESSION_TTL_SECONDS` | no | Default 7 days. |
-| `MIGRATE_ON_BOOT` | no | Default true. Applies pending migrations when the server starts. |
+| `MIGRATE_ON_BOOT` | no | Default true. Applies pending migrations when the server starts. Set to `false` for Vercel **Preview**, because previews share the production database. |
 | `SEED_DEMO_DATA` | no | Default false. Never true for real users. |
 | `SEED_ADMIN_*`, `SEED_STUDENT_*` (`EMAIL`, `PASSWORD`) | no | Sample accounts for local development. Leave unset in production. |
 | `AUTH_RATE_LIMIT` | no | Sign-in, register and password requests per minute per client. Default 20. |
@@ -58,10 +59,15 @@ Health checks:
 ## 6. Security summary
 
 - Sessions are httpOnly, `Secure` and `SameSite=Lax` cookies in Redis. State-changing requests need a matching CSRF token. Nothing is stored in localStorage.
-- Passwords use scrypt. Accounts lock after repeated failures. Sign-in and password endpoints are rate limited per client (`AUTH_RATE_LIMIT`), everything else at 300 requests per minute per client.
+- Passwords are stored only as scrypt hashes. Older, weaker hashes are upgraded at the next sign-in.
+- Sign-in stops for 15 minutes after 5 failures from one address, or 30 for one account from anywhere. Sign-in and password endpoints are also rate limited per client (`AUTH_RATE_LIMIT`), everything else at 300 requests per minute per client. The counts live in Redis, so they hold across server copies.
+- Every request is checked against a schema. Links must be http or https.
+- With `SMTP_URL` set, an existing account whose email is not confirmed gets an invitation instead of being added to an institution directly, so nobody can claim access by registering with someone else's address.
+- Every table has row level security on and no policy, so only the server's own database role can read it. A new table needs `.enableRLS()` in the schema; a test fails without it.
 - Every institution-scoped query is filtered by the caller's own membership. Cross-institution access returns 404, and this is covered by tests.
-- Security headers come from `@fastify/helmet`. The API docs page is not served in production.
-- `npm audit` currently reports no known vulnerabilities in production dependencies. CI fails on a high one.
+- Security headers come from `@fastify/helmet` for the API and from `vercel.json` for the pages. If a page needs to call a new outside service, add it to `connect-src` there. The API docs page is neither served nor installed in production.
+- Unexpected errors show a general message and a request id. The details are only in the server log.
+- `npm audit` currently reports no known vulnerabilities in production dependencies. CI fails on a high one, and Dependabot proposes updates every week.
 
 ## 7. Known limits
 
@@ -70,7 +76,6 @@ Health checks:
 - **Email needs SMTP** (see above).
 - **Changing a member's role to student** does not check the plan's student limit. Invitations do.
 - **Docker Compose** is syntax-checked but has not been run end to end.
-- **Backups and restore** are the database host's job; test them.
 
 ## 8. PayPal payments
 
@@ -107,3 +112,25 @@ The sign-in page has a contact form that emails you through Web3Forms. It needs 
 3. Redeploy. Vite reads it when the site is built, so changing it needs a new build.
 
 The key is public by design (it is visible in the page) and can only deliver messages to your own inbox. Without it the form shows "not switched on yet" and sends nothing.
+
+## 11. Daily backups
+
+`.github/workflows/backup.yml` runs every day at 01:17 UTC. It copies the database, restores the copy into an empty database to prove that it works, encrypts it, and keeps it for 30 days as a file on the workflow run. A failed run emails the repository owner.
+
+Set up once, in GitHub under **Settings, Secrets and variables, Actions, New repository secret**:
+
+| Secret | Value |
+|--------|-------|
+| `BACKUP_DATABASE_URL` | The **direct** connection string (Neon: Connect, with connection pooling switched off; Vercel calls it `DATABASE_URL_UNPOOLED`). |
+| `BACKUP_PASSPHRASE` | A random passphrase of at least 32 characters. Keep a copy in a password manager: without it a backup cannot be opened. |
+
+Then open **Actions, Daily database backup, Run workflow** to check it. While the repository is public, any GitHub user can download the encrypted file, so the passphrase is all that protects it. GitHub also pauses scheduled workflows in a public repository after 60 days without a commit.
+
+To restore, download and unzip the file from the run, then:
+
+```bash
+gpg --decrypt edusphere-<date>.dump.gpg > edusphere.dump
+pg_restore --no-owner --no-acl --exit-on-error --dbname "<connection string of an EMPTY database>" edusphere.dump
+```
+
+Restore into a new, empty database first, check it, and only then point `DATABASE_URL` at it.

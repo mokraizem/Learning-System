@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { webUrl } from '../../common/http.js'
 import { email, password } from '../identity/auth.schemas.js'
 
 export const pageQuery = z.object({
@@ -7,8 +8,8 @@ export const pageQuery = z.object({
   search: z.string().trim().max(100).optional(),
 })
 
-export const role = z.enum(['institution_admin', 'instructor', 'student'])
-export const status = z.enum(['active', 'suspended'])
+const role = z.enum(['institution_admin', 'instructor', 'student'])
+const status = z.enum(['active', 'suspended'])
 
 export const institutionListQuery = pageQuery.extend({ status: status.optional() })
 export const createInstitutionSchema = z.object({
@@ -23,11 +24,11 @@ export const createInstitutionSchema = z.object({
     .optional(),
   adminEmail: email,
 })
-export const settingsSchema = z
+const settingsSchema = z
   .object({
     timezone: z.string().trim().max(60).optional(),
     contactEmail: email.optional(),
-    supportUrl: z.string().trim().url().max(300).optional(),
+    supportUrl: webUrl(300).optional(),
   })
   .strict()
 export const updateInstitutionSchema = z.object({ name: z.string().trim().min(2).max(120).optional(), settings: settingsSchema.optional() })

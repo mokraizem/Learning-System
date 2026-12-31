@@ -5,7 +5,7 @@ import { PasswordService } from '../common/security.js'
 import type { Env } from '../config/env.js'
 import { assignments, categories, courses, enrollments, examOptions, examQuestions, exams, institutions, institutionUser, lessonProgress, lessons, sections, users } from './schema/index.js'
 
-export const DEMO_INSTITUTION = { name: 'EduSphere Demo Academy', slug: 'edusphere-demo-academy' }
+const DEMO_INSTITUTION = { name: 'EduSphere Demo Academy', slug: 'edusphere-demo-academy' }
 
 /**
  * Accounts to seed. Sign-in details come from the environment only, never from this repository.

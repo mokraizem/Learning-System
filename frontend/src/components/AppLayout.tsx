@@ -18,7 +18,7 @@ export function useInstitution(): Membership {
   return ctx.membership
 }
 
-export const isPendingRole = (m: Membership) => m.role !== 'student' && !m.categoryId
+const isPendingRole = (m: Membership) => m.role !== 'student' && !m.categoryId
 
 function PendingRole() {
   return (

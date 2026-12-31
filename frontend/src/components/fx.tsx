@@ -75,12 +75,12 @@ export function timeAgo(iso: string | number, now: number) {
   return `${Math.floor(h / 24)}d ago`
 }
 
-export function LiveClock({ className }: { className?: string }) {
+function LiveClock({ className }: { className?: string }) {
   const now = useNow(1000)
   return <time className={className} dateTime={new Date(now).toISOString()}>{new Date(now).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>
 }
 
-export function greeting(hour = new Date().getHours()) {
+function greeting(hour = new Date().getHours()) {
   return hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 

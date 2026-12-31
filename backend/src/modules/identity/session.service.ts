@@ -5,7 +5,7 @@ import { ENV } from '../../config/config.module.js'
 import type { Env } from '../../config/env.js'
 import { REDIS } from '../../redis/redis.module.js'
 
-export interface Session {
+interface Session {
   userId: string
   csrf: string
 }

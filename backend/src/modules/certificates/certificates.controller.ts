@@ -38,5 +38,5 @@ export class CertificateVerifyController {
   constructor(private readonly svc: CertificatesService) {}
 
   @Public() @Get('verify/:code')
-  verify(@Param('code') code: string) { return this.svc.verify(code.slice(0, 32)) }
+  verify(@Param('code') code: string) { return this.svc.verify(code) }
 }

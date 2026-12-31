@@ -33,7 +33,7 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('users_email_unique').on(sql`lower(${t.email})`)],
-)
+).enableRLS()
 
 export const institutions = pgTable(
   'institutions',
@@ -49,7 +49,7 @@ export const institutions = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('institutions_slug_unique').on(t.slug)],
-)
+).enableRLS()
 
 /** Subject areas (IT, Business, ...). Courses and instructors belong to one. */
 export const categories = pgTable(
@@ -62,7 +62,7 @@ export const categories = pgTable(
     ...timestamps,
   },
   (t) => [uniqueIndex('categories_institution_slug_uq').on(t.institutionId, t.slug)],
-)
+).enableRLS()
 
 /** Membership: which role a user has inside one institution. One role per user per institution. */
 export const institutionUser = pgTable(
@@ -86,7 +86,7 @@ export const institutionUser = pgTable(
     index('institution_user_user_idx').on(t.userId),
     index('institution_user_role_idx').on(t.institutionId, t.role),
   ],
-)
+).enableRLS()
 
 export const invitations = pgTable(
   'invitations',
@@ -113,7 +113,7 @@ export const invitations = pgTable(
       .on(t.institutionId, sql`lower(${t.email})`)
       .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
   ],
-)
+).enableRLS()
 
 export const authTokens = pgTable(
   'auth_tokens',
@@ -129,7 +129,7 @@ export const authTokens = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('auth_tokens_hash_unique').on(t.tokenHash), index('auth_tokens_user_idx').on(t.userId, t.type)],
-)
+).enableRLS()
 
 export const auditLogs = pgTable(
   'audit_logs',
@@ -149,4 +149,4 @@ export const auditLogs = pgTable(
     index('audit_logs_actor_idx').on(t.actorUserId, t.createdAt),
     index('audit_logs_created_idx').on(t.createdAt),
   ],
-)
+).enableRLS()

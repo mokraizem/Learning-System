@@ -13,7 +13,6 @@ import { HealthModule } from './modules/health/health.module.js'
 import { IdentityModule } from './modules/identity/identity.module.js'
 import { InstitutionsModule } from './modules/institutions/institutions.module.js'
 import { NotificationsModule } from './modules/notifications/mailer.service.js'
-import { QueueModule } from './queue/queue.module.js'
 import { RedisModule } from './redis/redis.module.js'
 
 @Module({
@@ -21,7 +20,6 @@ import { RedisModule } from './redis/redis.module.js'
     ConfigModule,
     DatabaseModule,
     RedisModule,
-    QueueModule,
     TenantCacheModule,
     AuditModule,
     NotificationsModule,

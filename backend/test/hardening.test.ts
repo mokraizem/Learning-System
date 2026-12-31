@@ -1,6 +1,8 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify'
+import type { Redis } from 'ioredis'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.factory.js'
+import { REDIS } from '../src/redis/redis.module.js'
 import { loadEnv, productionWarnings } from '../src/config/env.js'
 
 const base = { DATABASE_URL: 'x', REDIS_URL: 'y' }
@@ -50,6 +52,7 @@ describe('sign-in rate limit', () => {
     app = await createApp()
     await app.init()
     await app.getHttpAdapter().getInstance().ready()
+    await app.get<Redis>(REDIS).del('rate:auth:203.0.113.9', 'rate:auth:203.0.113.10')
   })
   afterAll(async () => {
     delete process.env.AUTH_RATE_LIMIT

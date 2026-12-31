@@ -274,7 +274,7 @@ const settingsSchema = z.object({
   name: z.string().trim().min(2, 'Enter a name').max(120),
   timezone: z.string().trim().max(60),
   contactEmail: z.string().trim().refine((v) => v === '' || z.string().email().safeParse(v).success, 'Enter a valid email address'),
-  supportUrl: z.string().trim().refine((v) => v === '' || z.string().url().safeParse(v).success, 'Enter a full URL, e.g. https://example.com'),
+  supportUrl: z.string().trim().refine((v) => v === '' || (/^https?:\/\//i.test(v) && z.string().url().safeParse(v).success), 'Enter a full URL, e.g. https://example.com'),
 })
 
 interface InstitutionInfo {

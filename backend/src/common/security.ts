@@ -25,7 +25,7 @@ function derive(password: string, salt: Buffer, keylen: number, opts: ScryptOpti
 }
 
 const R = 8
-const P = 1
+const P = 3 // with N=32768 this is the OWASP minimum
 const KEYLEN = 64
 
 /** scrypt password hashing (Node built-in, no native dependency). Format: scrypt$N$r$p$salt$hash */
@@ -38,6 +38,12 @@ export class PasswordService {
     const salt = randomBytes(16)
     const key = await derive(password, salt, KEYLEN, { N, r: R, p: P, maxmem: 256 * N * R })
     return ['scrypt', N, R, P, salt.toString('base64'), key.toString('base64')].join('$')
+  }
+
+  /** True when a stored hash is weaker than what new passwords get, so it can be upgraded at the next sign-in. */
+  needsRehash(stored: string): boolean {
+    const [, n, r, p] = stored.split('$').map(Number)
+    return !(n! >= this.env.PASSWORD_SCRYPT_N && r! >= R && p! >= P)
   }
 
   async verify(password: string, stored: string): Promise<boolean> {
